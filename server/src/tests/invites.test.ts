@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { config } from '../config/config.js';
 import { Invite } from '../models/invite.js';
@@ -8,6 +8,7 @@ import { Membership, type Role } from '../models/membership.js';
 import { Organization } from '../models/organization.js';
 import { User } from '../models/user.js';
 import { signAccessToken } from '../services/tokens.js';
+import { logger } from '../utils/logger.js';
 import redis from '../utils/redis.js';
 
 const tokens: Record<string, string> = {};
@@ -102,4 +103,40 @@ it('expiresAt has a TTL index that deletes at expiry', async () => {
   expect(indexes).toContainEqual(
     expect.objectContaining({ key: { expiresAt: 1 }, expireAfterSeconds: 0 }),
   );
+});
+
+const inviteAndGetToken = async (email: string) => {
+  const spy = vi.spyOn(logger, 'info');
+  const res = await invite('owner', { email, role: 'agent' });
+  const { link } = spy.mock.calls.at(-1)![0] as unknown as { link: string };
+  spy.mockRestore();
+  return { id: res.body.id as string, token: link.split('/invite/')[1] };
+};
+
+const preview = (token: string) => request(app).get(`/api/v1/invites/${token}`);
+
+it('GET /invites/:token (public) shows org, inviter, email and role', async () => {
+  const { token } = await inviteAndGetToken('preview@acme.com');
+  const res = await preview(token);
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({
+    email: 'preview@acme.com',
+    role: 'agent',
+    org: { name: 'Acme' },
+    invitedBy: { name: 'Owner' },
+  });
+  expect(res.body.tokenHash).toBeUndefined();
+});
+
+it('unknown or expired token -> 404 INVITE_NOT_FOUND', async () => {
+  const unknown = await preview('not-a-real-token');
+  expect(unknown.status).toBe(404);
+  expect(unknown.body.error.code).toBe('INVITE_NOT_FOUND');
+
+  const { id, token } = await inviteAndGetToken('late@acme.com');
+  await Invite.updateOne(
+    { _id: id },
+    { expiresAt: new Date(Date.now() - 1000) },
+  ).setOptions({ skipTenant: true });
+  expect((await preview(token)).status).toBe(404);
 });

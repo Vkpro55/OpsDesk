@@ -11,12 +11,17 @@ export class ApiError extends Error {
   }
 }
 
-export async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
+export const get = <T>(path: string) => request<T>(path)
+
+export const post = <T>(path: string, body: unknown) =>
+  request<T>(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api/v1${path}`, init)
   const data = res.status === 204 ? null : await res.json().catch(() => null)
   if (!res.ok) {
     throw new ApiError(

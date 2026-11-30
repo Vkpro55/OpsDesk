@@ -4,10 +4,10 @@ import { Card } from './ui/Card'
 
 interface Props {
   title: string
-  subtitle: string
+  subtitle: ReactNode
   footer: ReactNode
   wide?: boolean
-  children: ReactNode
+  children?: ReactNode
 }
 
 export function AuthLayout({ title, subtitle, footer, wide, children }: Props) {
@@ -21,7 +21,7 @@ export function AuthLayout({ title, subtitle, footer, wide, children }: Props) {
           <h1 className="text-2xl font-semibold">{title}</h1>
           <p className="text-sm text-fg-muted">{subtitle}</p>
         </header>
-        <Card>{children}</Card>
+        {children && <Card>{children}</Card>}
         <p className="text-center text-sm text-fg-muted">{footer}</p>
       </div>
     </main>

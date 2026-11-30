@@ -4,6 +4,7 @@ import { requestContext } from './middleware/requestContext.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { meRouter } from './routes/me.js';
+import { invitesRouter } from './routes/invites.js';
 import { membersRouter } from './routes/members.js';
 
 const app = express();
@@ -14,6 +15,7 @@ app.use('/api/v1', healthRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1', meRouter);
 app.use('/api/v1/members', membersRouter);
+app.use('/api/v1/invites', invitesRouter);
 
 app.use(notFound);
 app.use(errorHandler);

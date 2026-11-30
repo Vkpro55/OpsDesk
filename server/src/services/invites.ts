@@ -3,6 +3,8 @@ import { config } from '../config/config.js';
 import { getContext } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
 import { ROLES, type Role } from '../models/membership.js';
+import { Organization } from '../models/organization.js';
+import { User } from '../models/user.js';
 import { AppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { isDuplicateKey } from './auth.js';
@@ -42,5 +44,36 @@ export async function createInvite(email: string, role: Role) {
     email: invite.email,
     role: invite.role,
     expiresAt: invite.expiresAt,
+  };
+}
+
+export async function findInvite(token: string) {
+  // skipTenant: public route, no org context yet. tokenHash is globally unique.
+  // expiresAt check: the TTL monitor only deletes about once a minute.
+  const invite = await Invite.findOne({
+    tokenHash: sha256(token),
+    expiresAt: { $gt: new Date() },
+  }).setOptions({ skipTenant: true });
+  if (!invite)
+    throw new AppError(
+      'INVITE_NOT_FOUND',
+      404,
+      'This invite has expired or was already used.',
+    );
+  return invite;
+}
+
+export async function previewInvite(token: string) {
+  const invite = await findInvite(token);
+  const [org, inviter] = await Promise.all([
+    Organization.findById(invite.get('orgId')),
+    User.findById(invite.invitedBy),
+  ]);
+  return {
+    email: invite.email,
+    role: invite.role,
+    expiresAt: invite.expiresAt,
+    org: { name: org!.name },
+    invitedBy: { name: inviter?.name ?? 'Someone' },
   };
 }
