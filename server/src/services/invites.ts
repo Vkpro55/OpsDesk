@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { config } from '../config/config.js';
 import { getContext, runAs } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
-import { Membership, ROLES, type Role } from '../models/membership.js';
+import { Membership, outranks, type Role } from '../models/membership.js';
 import { Organization } from '../models/organization.js';
 import { User } from '../models/user.js';
 import { withTransaction } from '../utils/db.js';
@@ -24,19 +24,20 @@ const inviteNotFound = () =>
 const fieldError = (field: string, message: string) =>
   new AppError('VALIDATION_ERROR', 400, message, [{ path: [field], message }]);
 
-export async function createInvite(email: string, role: Role) {
-  const { userId, role: myRole } = getContext()!;
-  if (ROLES.indexOf(role) <= ROLES.indexOf(myRole!))
-    throw new AppError('FORBIDDEN', 403, `A ${myRole} can't invite a ${role}.`);
+type InviteDoc = InstanceType<typeof Invite>;
 
+const assertCanGrant = (role: Role) => {
+  const myRole = getContext()!.role!;
+  if (!outranks(myRole, role))
+    throw new AppError('FORBIDDEN', 403, `A ${myRole} can't invite a ${role}.`);
+};
+
+// A fresh token + expiry on every send, so a resend kills the old link.
+async function sendInvite(invite: InviteDoc) {
   const token = randomBytes(32).toString('base64url');
-  const invite = await Invite.create({
-    email,
-    role,
-    tokenHash: sha256(token),
-    invitedBy: userId,
-    expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-  }).catch((err) => {
+  invite.tokenHash = sha256(token);
+  invite.expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+  await invite.save().catch((err) => {
     if (isDuplicateKey(err, 'email'))
       throw new AppError(
         'INVITE_EXISTS',
@@ -49,14 +50,31 @@ export async function createInvite(email: string, role: Role) {
   // ponytail: link logged in place of an email; becomes emailQueue.add in M6.
   logger.info(
     { inviteId: invite.id, link: `${config.clientUrl}/invite/${token}` },
-    'invite created',
+    'invite sent',
   );
-  return {
-    id: invite.id as string,
-    email: invite.email,
-    role: invite.role,
-    expiresAt: invite.expiresAt,
-  };
+  return toInviteDto(invite);
+}
+
+export const toInviteDto = (invite: InviteDoc) => ({
+  id: invite.id as string,
+  email: invite.email,
+  role: invite.role,
+  expiresAt: invite.expiresAt,
+  createdAt: invite.createdAt,
+});
+
+export async function createInvite(email: string, role: Role) {
+  assertCanGrant(role);
+  return sendInvite(
+    new Invite({ email, role, invitedBy: getContext()!.userId }),
+  );
+}
+
+export async function resendInvite(id: string) {
+  const invite = await Invite.findById(id);
+  if (!invite) throw inviteNotFound();
+  assertCanGrant(invite.role);
+  return sendInvite(invite);
 }
 
 export async function findInvite(token: string) {
@@ -142,7 +160,16 @@ export async function acceptInvite(
         user.googleId = google.googleId;
         await user.save();
       }
-      await Membership.create({ orgId, userId: user._id, role: invite.role });
+      const rejoined = await Membership.findOneAndUpdate(
+        { orgId, userId: user._id, status: 'removed' },
+        { $set: { role: invite.role, status: 'active' } },
+      );
+      if (!rejoined)
+        await Membership.create({
+          orgId,
+          userId: user._id,
+          role: invite.role,
+        });
       const { deletedCount } = await Invite.deleteOne({ _id: invite._id });
       if (!deletedCount) throw inviteNotFound();
       return user;

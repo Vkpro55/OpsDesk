@@ -75,3 +75,13 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Decision: `client/` is a Vite React-TS SPA. Supersedes the frontend part of ADR-001.
 - Alternatives: Next.js (the brief's stack; adds SSR/server routes we don't need since Express is the API).
 - Consequences: may deviate from the brief's stated stack (grading risk accepted by user); client-side routing needs a router lib; SPA host needs a fallback to `index.html`.
+
+## ADR-016: Invites and member management (ticket 3.1)
+- Date: 2026-11-30 · Status: Accepted
+- Decision: a role grants or manages only roles below it; managers may invite agents/customers (brief says owner-only member management; deliberate deviation). Accept logs the user in. An existing account proves itself with its password or matching Google email; an invite never sets a password. Removal is soft; re-invite reactivates.
+
+## ADR-017: Membership filters orgId by hand, no tenant plugin
+- Date: 2026-11-30 · Status: Accepted
+- Context: login and refresh read memberships across orgs by `userId`.
+- Decision: Membership stays global; every org-facing query passes `orgId` from the auth context explicitly.
+- Consequences: a missed filter leaks, so each members route has a cross-org test. Listed in `tenancy-strategy.md`.

@@ -1,0 +1,32 @@
+# Tenancy strategy
+
+How OpsDesk keeps one org's data away from another (ADR-002).
+
+## The org comes only from the auth context
+`auth` verifies the JWT, then `tenancy` checks for an **active** membership and puts `{ orgId, userId, role }` into AsyncLocalStorage. Nothing reads `orgId` from the body, params or query.
+
+## Tenant-scoped models: `tenantPlugin`
+`models/plugins/tenant.ts` adds a required `orgId` and:
+- **Reads, updates, deletes, counts:** adds `where({ orgId })` from the context, and strips any `orgId` from updates.
+- **Aggregations:** prepends `$match: { orgId }`.
+- **Create / save / insertMany:** fills in `orgId`, or throws `TENANT_MISMATCH` if the document carries another org's id. Runs on `validate` and `save`, so it fires before the required-field check and also when validation is skipped.
+- **No org in context:** throws `TENANT_CONTEXT_MISSING`. Forgetting the context fails loudly; it never returns everything.
+
+Models using it: `Invite`.
+
+## Models without the plugin
+| Model | Why | How it stays safe |
+|---|---|---|
+| `Organization`, `User` | Global: a user can belong to several orgs | Looked up by id from the auth context |
+| `Membership` | Login and refresh look memberships up across orgs by `userId` | Every org-facing query filters `orgId` from the context by hand (`services/members.ts`, `tenancy` middleware). Covered by the cross-org test in `members.test.ts` |
+
+## `skipTenant` uses (audited)
+| Where | Why it's safe |
+|---|---|
+| `services/invites.ts` `findInvite` | Public invite routes have no org context. The lookup is by `tokenHash`, which is unique across all orgs and only known to whoever holds the link. Accept then runs inside `runAs({ orgId: invite.orgId })` |
+
+## Running as an org without a request: `runAs`
+`runAs({ orgId }, fn)` (`middleware/requestContext.ts`) runs `fn` with that org in the context, so the plugin scopes it. Used by invite accept; background jobs will use it with the `orgId` from the job payload.
+
+## Tests
+Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`.

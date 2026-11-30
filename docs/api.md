@@ -1,0 +1,39 @@
+# API v1
+
+Base path `/api/v1`. JSON in and out. Errors: `{ error: { code, message, details?, requestId } }`.
+Auth: `Authorization: Bearer <accessToken>`. "Session" responses return `{ user, org, accessToken }` and set the `rt` refresh cookie.
+
+## Health
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/health/live` | public | Process is up |
+| GET | `/health/ready` | public | Mongo + Redis reachable |
+
+## Auth
+| Method | Path | Auth | Body | Response |
+|---|---|---|---|---|
+| POST | `/auth/signup` | public | `{ orgName, name, email, password }` | 201 session. `409 EMAIL_TAKEN` |
+| POST | `/auth/login` | public | `{ email, password, orgSlug? }` | 200 session. `401 INVALID_CREDENTIALS`, `403 NO_ORG_ACCESS` |
+| POST | `/auth/google` | public | `{ idToken, orgName? }` | 201 (with `orgName`, new org) or 200 session |
+| POST | `/auth/refresh` | `rt` cookie | – | 200 `{ accessToken }`, rotates the cookie. `401 INVALID_REFRESH_TOKEN` |
+| POST | `/auth/logout` | `rt` cookie | – | 204 |
+| GET | `/me` | any member | – | `{ user, org, role }` |
+
+## Members (manager and above)
+A role can only grant or manage roles **below** its own (owner > manager > agent > customer). The owner can never be changed or removed.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/members` | – | `{ members: [{ id, userId, name, email, role, status, openTicketCount }], invites: [{ id, email, role, expiresAt, createdAt }] }`. Removed members are left out |
+| PATCH | `/members/:id` | `{ role }` (not `owner`) | `{ id, role }`. `403 OWNER_PROTECTED`, `403 FORBIDDEN`, `404 MEMBER_NOT_FOUND` |
+| DELETE | `/members/:id` | – | 204. Soft delete (`status: 'removed'`), signs them out at once. Same errors as PATCH |
+| POST | `/members/invites` | `{ email, role }` (not `owner`) | 201 invite. `403 FORBIDDEN`, `409 INVITE_EXISTS` |
+| POST | `/members/invites/:id/resend` | – | 200 invite. New link, new 7-day expiry, old link stops working. `404 INVITE_NOT_FOUND` |
+
+`:id` is the membership (or invite) id. Until M6 the invite link is written to the server log instead of emailed.
+
+## Invites (public)
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/invites/:token` | – | `{ email, role, expiresAt, hasAccount, org: { name }, invitedBy: { name } }`. `404 INVITE_NOT_FOUND` (unknown, expired or used) |
+| POST | `/invites/:token/accept` | `{ name, password }` (new account), `{ password }` (existing account) or `{ idToken }` | 201 session. `401 INVALID_CREDENTIALS`, `403 INVITE_EMAIL_MISMATCH`, `404 INVITE_NOT_FOUND`, `409 ALREADY_MEMBER` |
