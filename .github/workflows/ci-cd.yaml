@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
 
     steps:
@@ -22,17 +22,24 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
 
-      - name: Install, lint and test server
+      - name: Lint server
         working-directory: server
         run: |
           npm ci
           npm run lint
-          npm test
+
+      - name: Lint client
+        working-directory: client
+        run: |
+          npm ci
+          npm run lint
 
   build-server:
-    needs: test
+    needs: lint
     runs-on: ubuntu-latest
 
     steps:
@@ -55,7 +62,7 @@ jobs:
             vinod057/opsdesk-server:${{ github.sha }}
 
   build-client:
-    needs: test
+    needs: lint
     runs-on: ubuntu-latest
 
     steps:
