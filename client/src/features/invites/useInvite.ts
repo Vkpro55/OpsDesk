@@ -5,6 +5,7 @@ export interface InvitePreview {
   email: string
   role: string
   expiresAt: string
+  hasAccount: boolean
   org: { name: string }
   invitedBy: { name: string }
 }

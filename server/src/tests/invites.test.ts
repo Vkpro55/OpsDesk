@@ -1,3 +1,4 @@
+import { OAuth2Client } from 'google-auth-library';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -139,4 +140,97 @@ it('unknown or expired token -> 404 INVITE_NOT_FOUND', async () => {
     { expiresAt: new Date(Date.now() - 1000) },
   ).setOptions({ skipTenant: true });
   expect((await preview(token)).status).toBe(404);
+});
+
+const accept = (token: string, body: object) =>
+  request(app).post(`/api/v1/invites/${token}/accept`).send(body);
+
+const membershipsOf = async (email: string) => {
+  const user = await User.findOne({ email });
+  return user ? Membership.find({ userId: user._id, orgId }) : [];
+};
+
+it('new user accepts: 201 with a session, exactly one membership, token is then used up', async () => {
+  const { token } = await inviteAndGetToken('fresh@acme.com');
+  expect((await preview(token)).body.hasAccount).toBe(false);
+
+  const res = await accept(token, { name: 'Fresh', password: 'correct-horse' });
+  expect(res.status).toBe(201);
+  expect(res.body.accessToken).toBeTruthy();
+  expect(res.body.org.id).toBe(orgId);
+  expect(res.headers['set-cookie']?.[0]).toMatch(/^rt=/);
+
+  const memberships = await membershipsOf('fresh@acme.com');
+  expect(memberships.map((m) => m.role)).toEqual(['agent']);
+  expect((await preview(token)).status).toBe(404);
+  expect(
+    (await accept(token, { name: 'Fresh', password: 'x'.repeat(8) })).status,
+  ).toBe(404);
+});
+
+it('new user without a name -> 400 on the name field, invite still usable', async () => {
+  const { token } = await inviteAndGetToken('noname@acme.com');
+  const res = await accept(token, { password: 'correct-horse' });
+  expect(res.status).toBe(400);
+  expect(res.body.error.details[0].path).toEqual(['name']);
+  expect((await preview(token)).status).toBe(200);
+});
+
+it('existing account must give its own password; no second user is created', async () => {
+  const { token } = await inviteAndGetToken('owner@globex.com');
+  expect((await preview(token)).body.hasAccount).toBe(true);
+
+  const wrong = await accept(token, {
+    name: 'Hijack',
+    password: 'new-password',
+  });
+  expect(wrong.status).toBe(401);
+  expect(wrong.body.error.code).toBe('INVALID_CREDENTIALS');
+
+  const ok = await accept(token, { password: 'correct-horse' });
+  expect(ok.status).toBe(201);
+  expect(await User.countDocuments({ email: 'owner@globex.com' })).toBe(1);
+  expect((await User.findOne({ email: 'owner@globex.com' }))!.name).toBe(
+    'Owner',
+  );
+  expect(await membershipsOf('owner@globex.com')).toHaveLength(1);
+});
+
+it('two clicks racing: one wins, the other fails cleanly, one membership', async () => {
+  const { token } = await inviteAndGetToken('race@acme.com');
+  const body = { name: 'Race', password: 'correct-horse' };
+  const statuses = (
+    await Promise.all([accept(token, body), accept(token, body)])
+  )
+    .map((r) => r.status)
+    .sort();
+  expect(statuses[0]).toBe(201);
+  expect([404, 409]).toContain(statuses[1]);
+  expect(await membershipsOf('race@acme.com')).toHaveLength(1);
+});
+
+it('Google: email must match the invite; a match creates the user with googleId', async () => {
+  const verify = vi.spyOn(OAuth2Client.prototype, 'verifyIdToken');
+  const googleSays = (email: string) =>
+    verify.mockResolvedValue({
+      getPayload: () => ({
+        sub: `g-${email}`,
+        email,
+        name: 'Gee',
+        email_verified: true,
+      }),
+    } as never);
+  const { token } = await inviteAndGetToken('gee@acme.com');
+
+  googleSays('someone-else@acme.com');
+  const mismatch = await accept(token, { idToken: 'x' });
+  expect(mismatch.status).toBe(403);
+  expect(mismatch.body.error.code).toBe('INVITE_EMAIL_MISMATCH');
+
+  googleSays('gee@acme.com');
+  expect((await accept(token, { idToken: 'x' })).status).toBe(201);
+  expect((await User.findOne({ email: 'gee@acme.com' }))!.googleId).toBe(
+    'g-gee@acme.com',
+  );
+  verify.mockRestore();
 });

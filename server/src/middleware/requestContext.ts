@@ -12,6 +12,9 @@ export interface Ctx {
 export const asyncLocalStorage = new AsyncLocalStorage<Ctx>();
 export const getContext = () => asyncLocalStorage.getStore();
 
+export const runAs = <T>(ctx: Partial<Ctx>, fn: () => T): T =>
+  asyncLocalStorage.run({ ...getContext()!, ...ctx }, fn);
+
 export function requestContext(
   req: Request,
   res: Response,

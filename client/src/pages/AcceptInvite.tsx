@@ -1,7 +1,13 @@
 import { Link, useParams } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout'
+import { GoogleButton } from '../components/GoogleButton'
+import { Button } from '../components/ui/Button'
+import { Divider } from '../components/ui/Divider'
+import { FormError } from '../components/ui/FormError'
 import { Input } from '../components/ui/Input'
-import { useInvite } from '../features/invites/useInvite'
+import { acceptInvite } from '../features/auth/actions'
+import { useAuthForm } from '../features/auth/useAuthForm'
+import { useInvite, type InvitePreview } from '../features/invites/useInvite'
 
 const signInFooter = (
   <>
@@ -44,7 +50,46 @@ export function AcceptInvite() {
       }
       footer={`This invite expires on ${new Date(invite.expiresAt).toLocaleDateString()}.`}
     >
-      <Input label="Email" value={invite.email} readOnly />
+      <AcceptForm token={token} invite={invite} />
     </AuthLayout>
+  )
+}
+
+function AcceptForm({ token, invite }: { token: string; invite: InvitePreview }) {
+  const { state, action, pending, formRef, onGoogleCredential } = useAuthForm(acceptInvite(token))
+  const { values, fieldErrors } = state
+
+  return (
+    <form ref={formRef} action={action} className="flex flex-col gap-4">
+      <FormError message={state.formError} />
+      <Input label="Email" value={invite.email} readOnly />
+      {!invite.hasAccount && (
+        <Input
+          label="Your name"
+          name="name"
+          autoComplete="name"
+          required
+          maxLength={80}
+          defaultValue={values.name}
+          error={fieldErrors.name}
+        />
+      )}
+      <Input
+        label={invite.hasAccount ? 'Your password' : 'Set a password'}
+        name="password"
+        type="password"
+        autoComplete={invite.hasAccount ? 'current-password' : 'new-password'}
+        required
+        minLength={invite.hasAccount ? undefined : 8}
+        maxLength={128}
+        hint={invite.hasAccount ? 'You already have an OpsDesk account. Use its password.' : 'At least 8 characters.'}
+        error={fieldErrors.password}
+      />
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Joining…' : 'Accept and join'}
+      </Button>
+      <Divider label="or" />
+      <GoogleButton text="continue_with" onCredential={onGoogleCredential} />
+    </form>
   )
 }

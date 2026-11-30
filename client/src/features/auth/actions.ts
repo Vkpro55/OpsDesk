@@ -38,3 +38,13 @@ export async function signUp(form: FormData): Promise<AuthFormState> {
   }
   return submit('/auth/signup', { ...values, password: text(form, 'password') }, values)
 }
+
+export const acceptInvite =
+  (token: string) =>
+  async (form: FormData): Promise<AuthFormState> => {
+    const values = { name: text(form, 'name') }
+    const path = `/invites/${encodeURIComponent(token)}/accept`
+    const idToken = text(form, 'idToken')
+    if (idToken) return submit(path, { idToken }, values)
+    return submit(path, { ...(values.name && values), password: text(form, 'password') }, values)
+  }

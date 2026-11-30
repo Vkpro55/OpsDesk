@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { signIn, signUp } from './actions'
+import { acceptInvite, signIn, signUp } from './actions'
 
 const respond = (status: number, body: unknown) =>
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status })))
@@ -55,4 +55,20 @@ it('network failure becomes a form error', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   const state = await signIn(form({ email: 'a@x.com', password: 'x' }))
   expect(state.formError).toMatch(/reach the server/)
+})
+
+it('acceptInvite posts name + password, or only the ID token, to the token URL', async () => {
+  respond(201, { accessToken: 't' })
+  await acceptInvite('tok')(form({ name: 'Neha', password: 'secret123' }))
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/v1/invites/tok/accept',
+    expect.objectContaining({ body: JSON.stringify({ name: 'Neha', password: 'secret123' }) }),
+  )
+
+  respond(201, { accessToken: 't' })
+  await acceptInvite('tok')(form({ idToken: 'gid', name: '', password: '' }))
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/v1/invites/tok/accept',
+    expect.objectContaining({ body: JSON.stringify({ idToken: 'gid' }) }),
+  )
 })

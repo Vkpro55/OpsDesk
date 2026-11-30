@@ -111,7 +111,7 @@ export async function login(email: string, password: string, orgSlug?: string) {
 
 const googleClient = new OAuth2Client();
 
-async function verifyGoogleToken(idToken: string) {
+export async function verifyGoogleToken(idToken: string) {
   const payload = await googleClient
     .verifyIdToken({ idToken, audience: config.googleClientId })
     .then((ticket) => ticket.getPayload())

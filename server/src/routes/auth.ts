@@ -50,7 +50,7 @@ const setRefreshCookie = (res: Response, token: string) =>
     maxAge: REFRESH_TTL_SECONDS * 1000,
   });
 
-async function startSession(
+export async function startSession(
   res: Response,
   status: number,
   result: { user: { id: string }; org: { id: string } },

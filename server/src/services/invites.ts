@@ -1,16 +1,28 @@
 import { randomBytes } from 'node:crypto';
 import { config } from '../config/config.js';
-import { getContext } from '../middleware/requestContext.js';
+import { getContext, runAs } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
-import { ROLES, type Role } from '../models/membership.js';
+import { Membership, ROLES, type Role } from '../models/membership.js';
 import { Organization } from '../models/organization.js';
 import { User } from '../models/user.js';
+import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { isDuplicateKey } from './auth.js';
+import { hashPassword, verifyPassword } from '../utils/password.js';
+import { isDuplicateKey, verifyGoogleToken } from './auth.js';
 import { sha256 } from './tokens.js';
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const inviteNotFound = () =>
+  new AppError(
+    'INVITE_NOT_FOUND',
+    404,
+    'This invite has expired or was already used.',
+  );
+
+const fieldError = (field: string, message: string) =>
+  new AppError('VALIDATION_ERROR', 400, message, [{ path: [field], message }]);
 
 export async function createInvite(email: string, role: Role) {
   const { userId, role: myRole } = getContext()!;
@@ -54,26 +66,98 @@ export async function findInvite(token: string) {
     tokenHash: sha256(token),
     expiresAt: { $gt: new Date() },
   }).setOptions({ skipTenant: true });
-  if (!invite)
-    throw new AppError(
-      'INVITE_NOT_FOUND',
-      404,
-      'This invite has expired or was already used.',
-    );
+  if (!invite) throw inviteNotFound();
   return invite;
 }
 
 export async function previewInvite(token: string) {
   const invite = await findInvite(token);
-  const [org, inviter] = await Promise.all([
+  const [org, inviter, hasAccount] = await Promise.all([
     Organization.findById(invite.get('orgId')),
     User.findById(invite.invitedBy),
+    User.exists({ email: invite.email }),
   ]);
   return {
     email: invite.email,
     role: invite.role,
     expiresAt: invite.expiresAt,
+    hasAccount: !!hasAccount,
     org: { name: org!.name },
     invitedBy: { name: inviter?.name ?? 'Someone' },
   };
+}
+
+export interface AcceptInput {
+  name?: string;
+  password?: string;
+  idToken?: string;
+}
+
+export async function acceptInvite(
+  token: string,
+  { name, password, idToken }: AcceptInput,
+) {
+  const invite = await findInvite(token);
+  const orgId = String(invite.get('orgId'));
+  const google = idToken ? await verifyGoogleToken(idToken) : undefined;
+  if (google && google.email !== invite.email)
+    throw new AppError(
+      'INVITE_EMAIL_MISMATCH',
+      403,
+      `This invite is for ${invite.email}. Use the Google account with that email.`,
+    );
+
+  // An existing account must prove it's theirs: never set a password from an invite link.
+  const existing = await User.findOne({ email: invite.email }).select(
+    '+passwordHash',
+  );
+  let newUser: { name: string; passwordHash?: string; googleId?: string } = {
+    name: '',
+  };
+  if (google) {
+    newUser = { name: google.name, googleId: google.googleId };
+  } else if (existing) {
+    const ok =
+      !!password &&
+      !!existing.passwordHash &&
+      (await verifyPassword(password, existing.passwordHash));
+    if (!ok)
+      throw new AppError(
+        'INVALID_CREDENTIALS',
+        401,
+        "That password doesn't match your account.",
+      );
+  } else {
+    if (!name) throw fieldError('name', 'Enter your name.');
+    if (!password || password.length < 8)
+      throw fieldError('password', 'Use at least 8 characters.');
+    newUser = { name, passwordHash: await hashPassword(password) };
+  }
+
+  const user = await runAs({ orgId }, () =>
+    withTransaction(async () => {
+      const user =
+        existing ?? (await User.create({ email: invite.email, ...newUser }));
+      if (google && !user.googleId) {
+        user.googleId = google.googleId;
+        await user.save();
+      }
+      await Membership.create({ orgId, userId: user._id, role: invite.role });
+      const { deletedCount } = await Invite.deleteOne({ _id: invite._id });
+      if (!deletedCount) throw inviteNotFound();
+      return user;
+    }),
+  ).catch((err) => {
+    // Racing accepts: the loser hits the email index (new user) or the membership index.
+    if (isDuplicateKey(err, 'email') || isDuplicateKey(err, 'userId'))
+      throw new AppError(
+        'ALREADY_MEMBER',
+        409,
+        "You're already a member of this organization.",
+      );
+    throw err;
+  });
+
+  const org = await Organization.findById(orgId);
+  return { user: user.toPublic(), org: org!.toPublic() };
 }

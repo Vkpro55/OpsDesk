@@ -30,7 +30,7 @@ Read before any change in `client/`. Agreed 2026-11-27.
 - Errors: API `{ error: { code, message, details } }`. Field errors from zod `details[].path[0]`, plus code→field map in `formErrors.ts` (e.g. `EMAIL_TAKEN`→email). Anything else → `<FormError>`.
 - Accessibility: every input has a label, `aria-invalid` + `aria-describedby` on error, `role="alert"` on form errors, inputs at 16px font (no iOS zoom), touch targets ≥40px.
 - Add only components/variants the current screen uses. No Storybook, no generic Form abstraction.
-- Not built yet → hide it (no dead buttons): forgot password, "Join with Google" on invite (until the invite screen exists).
+- Not built yet → hide it (no dead buttons): forgot password.
 - Non-form submits (e.g. Google credential) go through the same `useActionState` action: build `FormData` from the form ref, add the extra field, dispatch inside `startTransition`. One state, one pending flag.
 - Tests: vitest on pure logic (`lib/`, `features/*/actions`), stub `fetch`. No render tests unless asked.
 - Dev API: Vite proxies `/api` → `http://localhost:4000` (same origin, so the refresh cookie works).
