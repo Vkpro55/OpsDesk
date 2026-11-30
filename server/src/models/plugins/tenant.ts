@@ -44,7 +44,7 @@ export function tenantPlugin(schema: Schema): void {
     });
   });
 
-  schema.pre('save', function () {
+  schema.pre(['validate', 'save'], function () {
     const orgId = currentOrgId();
     if (!this.orgId) this.orgId = orgId as never;
     else if (!sameOrg(this.orgId, orgId))

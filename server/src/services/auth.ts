@@ -26,7 +26,7 @@ interface NewOwner {
 
 type UserDoc = NonNullable<Awaited<ReturnType<typeof User.findOne>>>;
 
-const isDuplicateKey = (err: unknown, field: string) =>
+export const isDuplicateKey = (err: unknown, field: string) =>
   err instanceof mongo.MongoServerError &&
   err.code === 11000 &&
   field in (err.keyPattern ?? {});

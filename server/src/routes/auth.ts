@@ -11,7 +11,7 @@ import {
 } from '../services/tokens.js';
 import { AppError } from '../utils/errors.js';
 
-const email = z.string().trim().toLowerCase().pipe(z.email());
+export const email = z.string().trim().toLowerCase().pipe(z.email());
 
 const orgName = z.string().trim().min(2).max(80);
 
