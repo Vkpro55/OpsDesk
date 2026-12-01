@@ -35,12 +35,17 @@ export function refreshAccessToken() {
 
 export const get = <T>(path: string) => request<T>(path)
 
-export const post = <T>(path: string, body: unknown) =>
-  request<T>(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const post = <T>(path: string, body: unknown) => request<T>(path, json('POST', body))
+
+export const patch = <T>(path: string, body: unknown) => request<T>(path, json('PATCH', body))
+
+export const del = (path: string) => request<null>(path, { method: 'DELETE' })
 
 async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const headers = new Headers(init.headers)

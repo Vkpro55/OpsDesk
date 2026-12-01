@@ -8,6 +8,7 @@ export interface FormErrors {
 const FIELD_BY_CODE: Record<string, string> = {
   EMAIL_TAKEN: 'email',
   INVALID_CREDENTIALS: 'password',
+  INVITE_EXISTS: 'email',
 }
 
 interface ZodIssue {

@@ -6,6 +6,8 @@ export type Role = (typeof ROLES)[number]
 
 export const atLeast = (role: Role, min: Role) => ROLES.indexOf(role) <= ROLES.indexOf(min)
 
+export const outranks = (a: Role, b: Role) => ROLES.indexOf(a) < ROLES.indexOf(b)
+
 // Role is for the UI only (what to show). The server checks it again on every request.
 export interface Session {
   user: { id: string; email: string; name: string }
