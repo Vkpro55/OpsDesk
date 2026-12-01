@@ -11,10 +11,16 @@ export interface NavGroup {
   items: NavItem[]
 }
 
-// Only pages that exist. Add SLA, Analytics (Insights), Jobs and Settings (Admin) as they're built.
+// Only pages that exist. Add SLA, Analytics (Insights) and Jobs (Admin) as they're built.
 const NAV: NavGroup[] = [
   { name: 'Support', items: [{ label: 'Tickets', to: '/tickets', minRole: 'agent' }] },
-  { name: 'Admin', items: [{ label: 'Members', to: '/members', minRole: 'manager' }] },
+  {
+    name: 'Admin',
+    items: [
+      { label: 'Members', to: '/members', minRole: 'manager' },
+      { label: 'Settings', to: '/settings', minRole: 'manager' },
+    ],
+  },
 ]
 
 export const navFor = (role: Role): NavGroup[] =>

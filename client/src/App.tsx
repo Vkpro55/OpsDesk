@@ -3,6 +3,7 @@ import { StaffLayout } from './components/StaffLayout'
 import { AcceptInvite } from './pages/AcceptInvite'
 import { CreateOrg } from './pages/CreateOrg'
 import { Members } from './pages/Members'
+import { Settings } from './pages/Settings'
 import { SignIn } from './pages/SignIn'
 import { Tickets } from './pages/Tickets'
 
@@ -16,6 +17,7 @@ export default function App() {
       <Route element={<StaffLayout />}>
         <Route path="/tickets" element={<Tickets />} />
         <Route path="/members" element={<Members />} />
+        <Route path="/settings" element={<Settings />} />
       </Route>
     </Routes>
   )
