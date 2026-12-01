@@ -8,6 +8,7 @@ import { Input } from '../components/ui/Input'
 import { acceptInvite } from '../features/auth/actions'
 import { useAuthForm } from '../features/auth/useAuthForm'
 import { useInvite, type InvitePreview } from '../features/invites/useInvite'
+import { capitalize } from '../lib/format'
 
 const signInFooter = (
   <>
@@ -38,7 +39,7 @@ export function AcceptInvite() {
   }
 
   const { invite } = state
-  const role = invite.role[0].toUpperCase() + invite.role.slice(1)
+  const role = capitalize(invite.role)
 
   return (
     <AuthLayout

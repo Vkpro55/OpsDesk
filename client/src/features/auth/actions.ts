@@ -1,6 +1,21 @@
-import { post } from '../../lib/api'
+import { get, post, refreshAccessToken, setAccessToken } from '../../lib/api'
 import { toFormErrors, type FormErrors } from '../../lib/formErrors'
 import type { Session } from './session'
+
+const loadSession = async (accessToken: string) => {
+  setAccessToken(accessToken)
+  return get<Session>('/me')
+}
+
+// On app start: the refresh cookie survives a reload, the access token doesn't.
+export async function restoreSession(): Promise<Session | null> {
+  try {
+    await refreshAccessToken()
+    return await get<Session>('/me')
+  } catch {
+    return null
+  }
+}
 
 export interface AuthFormState extends FormErrors {
   values: Record<string, string>
@@ -13,7 +28,8 @@ const text = (form: FormData, key: string) => String(form.get(key) ?? '')
 
 async function submit(path: string, body: object, values: Record<string, string>): Promise<AuthFormState> {
   try {
-    const session = await post<Session>(path, body)
+    const { accessToken } = await post<{ accessToken: string }>(path, body)
+    const session = await loadSession(accessToken)
     return { fieldErrors: {}, values, session }
   } catch (err) {
     return { ...toFormErrors(err), values }

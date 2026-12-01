@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { acceptInvite, signIn, signUp } from './actions'
 
 const respond = (status: number, body: unknown) =>
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status })))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(body), { status })),
+  )
 
 const form = (fields: Record<string, string>) => {
   const fd = new FormData()
@@ -12,12 +15,19 @@ const form = (fields: Record<string, string>) => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('signIn returns the session on success', async () => {
-  const session = { accessToken: 't', user: { id: '1' }, org: { id: '2' } }
-  respond(200, session)
+it('signIn logs in, then loads the session (with role) from /me using the new token', async () => {
+  const me = { user: { id: '1' }, org: { id: '2' }, role: 'manager' }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      Response.json(url === '/api/v1/me' ? me : { accessToken: 't', user: {}, org: {} }),
+    ),
+  )
   const state = await signIn(form({ email: 'a@x.com', password: 'secret123' }))
-  expect(state.session).toEqual(session)
+  expect(state.session).toEqual(me)
   expect(fetch).toHaveBeenCalledWith('/api/v1/auth/login', expect.objectContaining({ method: 'POST' }))
+  const meInit = vi.mocked(fetch).mock.calls[1][1] as RequestInit
+  expect(new Headers(meInit.headers).get('Authorization')).toBe('Bearer t')
 })
 
 it('signUp puts EMAIL_TAKEN under email and never echoes the password', async () => {

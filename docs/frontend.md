@@ -23,7 +23,9 @@ Read before any change in `client/`. Agreed 2026-11-27.
   - `lib/` pure functions (`api.ts` fetch wrapper → `ApiError`; `formErrors.ts` error → form state; `cn.ts`).
   - `features/<name>/` logic: actions `(FormData) → Promise<state>`, hooks, context. No JSX styling.
   - `components/ui/` presentational primitives (Button, Input, Card, FormError). Props in, markup out, no fetching.
-  - `components/` shared composites (AuthLayout).
+  - `components/` shared composites (AuthLayout, StaffLayout, Sidebar, PageHeader).
+- Session: the access token lives in `lib/api.ts` (sent as Bearer, refreshed once on 401). `Session` = `GET /me` (`user`, `org`, `role`), restored on reload via the refresh cookie. Role is for showing/hiding only; the server checks it.
+- Staff nav: `features/staff/nav.ts` is the one list of pages + minimum role. A new staff page = one entry there + one `<Route>` inside `StaffLayout`. Pages not built yet stay out of the list.
   - `pages/` thin: wire a feature hook to UI.
 - Forms: React 19 `useActionState` + `<form action>`, uncontrolled inputs read via `FormData`. Native validation attributes (`required`, `type="email"`, `minLength`). Echo submitted values (never passwords) back as `defaultValue`, because React resets forms after an action.
 - Disable the submit button while `pending`.

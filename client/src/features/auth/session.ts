@@ -1,9 +1,16 @@
 import { createContext, use } from 'react'
 
+// Highest first, same order as the server's ROLES.
+export const ROLES = ['owner', 'manager', 'agent', 'customer'] as const
+export type Role = (typeof ROLES)[number]
+
+export const atLeast = (role: Role, min: Role) => ROLES.indexOf(role) <= ROLES.indexOf(min)
+
+// Role is for the UI only (what to show). The server checks it again on every request.
 export interface Session {
-  accessToken: string
   user: { id: string; email: string; name: string }
   org: { id: string; name: string; slug: string }
+  role: Role
 }
 
 interface SessionContextValue {

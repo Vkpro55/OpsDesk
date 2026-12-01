@@ -1,27 +1,22 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { useSession } from './features/auth/session'
+import { StaffLayout } from './components/StaffLayout'
 import { AcceptInvite } from './pages/AcceptInvite'
 import { CreateOrg } from './pages/CreateOrg'
+import { Members } from './pages/Members'
 import { SignIn } from './pages/SignIn'
-
-function Home() {
-  const { session } = useSession()
-  if (!session) return <Navigate to="/signin" replace />
-  return (
-    <main className="p-8">
-      <h1 className="text-2xl font-semibold">{session.org.name}</h1>
-      <p className="text-sm text-fg-muted">Signed in as {session.user.email}</p>
-    </main>
-  )
-}
+import { Tickets } from './pages/Tickets'
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={<Navigate to="/tickets" replace />} />
       <Route path="/signin" element={<SignIn />} />
       <Route path="/signup" element={<CreateOrg />} />
       <Route path="/invite/:token" element={<AcceptInvite />} />
+      <Route element={<StaffLayout />}>
+        <Route path="/tickets" element={<Tickets />} />
+        <Route path="/members" element={<Members />} />
+      </Route>
     </Routes>
   )
 }

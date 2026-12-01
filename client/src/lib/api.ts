@@ -11,6 +11,28 @@ export class ApiError extends Error {
   }
 }
 
+let accessToken: string | null = null
+
+export const setAccessToken = (token: string | null) => {
+  accessToken = token
+}
+
+// One refresh at a time: the server revokes the whole session if a refresh token is used twice.
+let refreshing: Promise<void> | null = null
+
+export function refreshAccessToken() {
+  refreshing ??= post<{ accessToken: string }>('/auth/refresh', {})
+    .then((res) => setAccessToken(res.accessToken))
+    .catch((err) => {
+      setAccessToken(null)
+      throw err
+    })
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
+}
+
 export const get = <T>(path: string) => request<T>(path)
 
 export const post = <T>(path: string, body: unknown) =>
@@ -20,8 +42,16 @@ export const post = <T>(path: string, body: unknown) =>
     body: JSON.stringify(body),
   })
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, init)
+async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  const res = await fetch(`/api/v1${path}`, { ...init, headers })
+
+  if (res.status === 401 && accessToken && !retried && !path.startsWith('/auth/')) {
+    await refreshAccessToken()
+    return request<T>(path, init, true)
+  }
+
   const data = res.status === 204 ? null : await res.json().catch(() => null)
   if (!res.ok) {
     throw new ApiError(
