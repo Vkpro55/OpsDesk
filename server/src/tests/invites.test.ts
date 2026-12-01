@@ -99,6 +99,21 @@ it('a second pending invite for the same email in the same org -> 409; another o
   ).toBe(201);
 });
 
+it('inviting a current member -> 409 ALREADY_MEMBER (any case); removed members and other orgs are fine', async () => {
+  const dup = await invite('owner', { email: 'Agent@ACME.com', role: 'customer' });
+  expect(dup.status).toBe(409);
+  expect(dup.body.error.code).toBe('ALREADY_MEMBER');
+
+  const gone = await User.create({ email: 'gone@acme.com', name: 'Gone' });
+  await Membership.create({ orgId, userId: gone._id, role: 'agent', status: 'removed' });
+  expect(
+    (await invite('owner', { email: 'gone@acme.com', role: 'agent' })).status,
+  ).toBe(201);
+  expect(
+    (await invite('other', { email: 'agent@acme.com', role: 'agent' })).status,
+  ).toBe(201);
+});
+
 it('expiresAt has a TTL index that deletes at expiry', async () => {
   const indexes = await Invite.collection.indexes();
   expect(indexes).toContainEqual(

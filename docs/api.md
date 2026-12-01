@@ -27,7 +27,7 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 | GET | `/members` | – | `{ members: [{ id, userId, name, email, role, status, openTicketCount }], invites: [{ id, email, role, expiresAt, createdAt }] }`. Removed members are left out |
 | PATCH | `/members/:id` | `{ role }` (not `owner`) | `{ id, role }`. `403 OWNER_PROTECTED`, `403 FORBIDDEN`, `404 MEMBER_NOT_FOUND` |
 | DELETE | `/members/:id` | – | 204. Soft delete (`status: 'removed'`), signs them out at once. Same errors as PATCH |
-| POST | `/members/invites` | `{ email, role }` (not `owner`) | 201 invite. `403 FORBIDDEN`, `409 INVITE_EXISTS` |
+| POST | `/members/invites` | `{ email, role }` (not `owner`) | 201 invite. `403 FORBIDDEN`, `409 INVITE_EXISTS`, `409 ALREADY_MEMBER` (active or suspended member of this org; removed members can be re-invited) |
 | POST | `/members/invites/:id/resend` | – | 200 invite. New link, new 7-day expiry, old link stops working. `404 INVITE_NOT_FOUND` |
 
 `:id` is the membership (or invite) id. Until M6 the invite link is written to the server log instead of emailed.

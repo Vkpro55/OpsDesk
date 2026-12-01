@@ -9,6 +9,7 @@ const FIELD_BY_CODE: Record<string, string> = {
   EMAIL_TAKEN: 'email',
   INVALID_CREDENTIALS: 'password',
   INVITE_EXISTS: 'email',
+  ALREADY_MEMBER: 'email',
 }
 
 interface ZodIssue {

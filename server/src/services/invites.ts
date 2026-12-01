@@ -34,6 +34,23 @@ const assertCanGrant = (role: Role) => {
 
 // A fresh token + expiry on every send, so a resend kills the old link.
 async function sendInvite(invite: InviteDoc) {
+  // Only this org's membership: never hint that the email has an account elsewhere.
+  // Removed members may be re-invited (accept reactivates them).
+  const user = await User.findOne({ email: invite.email }, '_id');
+  if (
+    user &&
+    (await Membership.exists({
+      orgId: getContext()!.orgId,
+      userId: user._id,
+      status: { $ne: 'removed' },
+    }))
+  )
+    throw new AppError(
+      'ALREADY_MEMBER',
+      409,
+      'This person is already a member of this organization.',
+    );
+
   const token = randomBytes(32).toString('base64url');
   invite.tokenHash = sha256(token);
   invite.expiresAt = new Date(Date.now() + INVITE_TTL_MS);
