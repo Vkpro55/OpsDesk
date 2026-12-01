@@ -8,7 +8,7 @@ import { Input } from '../components/ui/Input'
 import { acceptInvite } from '../features/auth/actions'
 import { useAuthForm } from '../features/auth/useAuthForm'
 import { useInvite, type InvitePreview } from '../features/invites/useInvite'
-import { capitalize } from '../lib/format'
+import { capitalize, initials, relativeDays } from '../lib/format'
 
 const signInFooter = (
   <>
@@ -44,12 +44,13 @@ export function AcceptInvite() {
   return (
     <AuthLayout
       title={`Join ${invite.org.name}`}
+      logo={initials(invite.org.name).charAt(0)}
       subtitle={
         <>
           {invite.invitedBy.name} invited you to join as <strong className="font-semibold text-fg">{role}</strong>.
         </>
       }
-      footer={`This invite expires on ${new Date(invite.expiresAt).toLocaleDateString()}.`}
+      footer={`This invite expires ${relativeDays(invite.expiresAt)}.`}
     >
       <AcceptForm token={token} invite={invite} />
     </AuthLayout>
