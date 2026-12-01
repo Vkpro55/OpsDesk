@@ -32,6 +32,18 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 
 `:id` is the membership (or invite) id. Until M6 the invite link is written to the server log instead of emailed.
 
+## Org settings (manager and above)
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/org/settings` | – | `{ name, timezone, businessHours, slaPolicies, categories, autoAssignMode }` |
+| PATCH | `/org/settings` | Any subset of the response fields; unknown keys → 400 | 200 full settings. `403 FORBIDDEN` if a non-owner sends `name` or `timezone`. `400 VALIDATION_ERROR` |
+
+- `timezone`: IANA `Area/Location` name or `UTC` (offsets like `+05:30` are refused).
+- `businessHours`: `{ mon..sun: { open: 'HH:MM', close: 'HH:MM' } | null }` in the org's timezone; `null` = closed; close after open.
+- `slaPolicies`: exactly one per priority `urgent|high|medium|low`: `{ priority, firstResponseMins, resolutionMins }`. Whole **business** minutes > 0, resolution ≥ first response. New targets apply to new tickets only.
+- `categories`: up to 50 unique (case-insensitive) names, 1–40 chars.
+- `autoAssignMode`: `off|round_robin|least_loaded`.
+
 ## Invites (public)
 | Method | Path | Body | Response |
 |---|---|---|---|

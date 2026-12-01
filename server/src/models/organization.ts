@@ -6,14 +6,30 @@ export const AUTO_ASSIGN_MODES = [
   'round_robin',
   'least_loaded',
 ] as const;
+export const PRIORITIES = ['urgent', 'high', 'medium', 'low'] as const;
+export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+
+// One day's opening hours in the org's timezone; null = closed.
+const dayHoursSchema = new Schema(
+  {
+    open: { type: String, required: true },
+    close: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const nineToSix = { open: '09:00', close: '18:00' };
+
+const businessHoursSchema = new Schema(
+  Object.fromEntries(
+    WEEKDAYS.map((day) => [day, { type: dayHoursSchema, default: null }]),
+  ),
+  { _id: false },
+);
 
 const slaPolicySchema = new Schema(
   {
-    priority: {
-      type: String,
-      enum: ['low', 'medium', 'high', 'urgent'],
-      required: true,
-    },
+    priority: { type: String, enum: PRIORITIES, required: true },
     firstResponseMins: { type: Number, required: true },
     resolutionMins: { type: Number, required: true },
   },
@@ -24,23 +40,25 @@ const settingsSchema = new Schema(
   {
     timezone: { type: String, default: 'UTC' },
     businessHours: {
-      type: new Schema(
-        {
-          days: { type: [Number], default: [1, 2, 3, 4, 5] }, // 0 = Sunday
-          start: { type: String, default: '09:00' },
-          end: { type: String, default: '17:00' },
-        },
-        { _id: false },
-      ),
-      default: () => ({}),
+      type: businessHoursSchema,
+      default: () => ({
+        mon: nineToSix,
+        tue: nineToSix,
+        wed: nineToSix,
+        thu: nineToSix,
+        fri: nineToSix,
+        sat: null,
+        sun: null,
+      }),
     },
+    // Minutes of business time (ADR-018). 1 business day = 540 with 09:00-18:00.
     slaPolicies: {
       type: [slaPolicySchema],
       default: [
-        { priority: 'low', firstResponseMins: 480, resolutionMins: 4320 },
-        { priority: 'medium', firstResponseMins: 240, resolutionMins: 2880 },
-        { priority: 'high', firstResponseMins: 60, resolutionMins: 1440 },
-        { priority: 'urgent', firstResponseMins: 15, resolutionMins: 480 },
+        { priority: 'urgent', firstResponseMins: 60, resolutionMins: 240 },
+        { priority: 'high', firstResponseMins: 120, resolutionMins: 540 },
+        { priority: 'medium', firstResponseMins: 240, resolutionMins: 1620 },
+        { priority: 'low', firstResponseMins: 540, resolutionMins: 2700 },
       ],
     },
     categories: {

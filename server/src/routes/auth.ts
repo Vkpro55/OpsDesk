@@ -13,7 +13,7 @@ import { AppError } from '../utils/errors.js';
 
 export const email = z.string().trim().toLowerCase().pipe(z.email());
 
-const orgName = z.string().trim().min(2).max(80);
+export const orgName = z.string().trim().min(2).max(80);
 
 const signupBody = z.object({
   orgName,
