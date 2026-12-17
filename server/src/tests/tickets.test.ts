@@ -49,6 +49,17 @@ const get = (who: Who, id: string) =>
   request(app).get(`/api/v1/tickets/${id}`).set(as(who));
 const list = (who: Who, query: object = {}) =>
   request(app).get('/api/v1/tickets').set(as(who)).query(query);
+const post = (who: Who, id: string, body: object) =>
+  request(app).post(`/api/v1/tickets/${id}/messages`).set(as(who)).send(body);
+const move = (who: Who, id: string, to: string) =>
+  request(app).post(`/api/v1/tickets/${id}/status`).set(as(who)).send({ to });
+const thread = async (who: Who, id: string) =>
+  (await request(app).get(`/api/v1/tickets/${id}/messages`).set(as(who))).body
+    .items as { kind: string; visibility: string; body?: string; type?: string }[];
+const seqs = (ticketId: string) =>
+  runAs({ orgId: acmeId }, () =>
+    TicketEvent.find({ ticketId }).sort({ seq: 1 }).lean().exec(),
+  ).then((events) => events.map((e) => [e.seq, e.type]));
 
 beforeAll(async () => {
   await mongoose.connect(config.mongoUrl, { dbName: 'opsdesk_test_tickets_api' });
@@ -165,4 +176,102 @@ it('the second page continues exactly where the first ended', async () => {
 
   expect((await list(acme.owner, { limit: 101 })).status).toBe(400);
   expect((await list(acme.owner, { cursor: 'nope' })).status).toBe(400);
+});
+
+it("a customer's thread never contains internal notes or their events", async () => {
+  const id = (await create(acme.ann)).body.id as string;
+  const note = await post(acme.agent, id, {
+    body: 'VIP, refund quietly',
+    visibility: 'internal',
+    mentions: [acme.owner.userId],
+  });
+  expect(note.status).toBe(201);
+  expect(note.body.message.mentions).toEqual([acme.owner.userId]);
+  expect((await post(acme.agent, id, { body: 'Looking into it' })).status).toBe(
+    201,
+  );
+
+  const annSees = await thread(acme.ann, id);
+  expect(annSees.length).toBeGreaterThan(0);
+  expect(annSees.every((i) => i.visibility === 'public')).toBe(true);
+  expect(JSON.stringify(annSees)).not.toContain('VIP');
+
+  const agentSees = await thread(acme.agent, id);
+  expect(agentSees.some((i) => i.body === 'VIP, refund quietly')).toBe(true);
+  expect(agentSees.filter((i) => i.kind === 'event').map((i) => i.type)).toEqual([
+    'ticket.created',
+    'status.changed',
+  ]);
+
+  expect(
+    (await request(app).get(`/api/v1/tickets/${id}/messages`).set(as(acme.bob)))
+      .status,
+  ).toBe(404);
+});
+
+it('a customer cannot post a note or mention a customer; staff cannot mention customers', async () => {
+  const id = (await create(acme.ann)).body.id as string;
+  const note = await post(acme.ann, id, { body: 'hi', visibility: 'internal' });
+  expect([note.status, note.body.error.code]).toEqual([403, 'FORBIDDEN']);
+
+  const badMention = await post(acme.agent, id, {
+    body: 'cc',
+    visibility: 'internal',
+    mentions: [acme.bob.userId],
+  });
+  expect(badMention.body.error.code).toBe('INVALID_MENTION');
+  expect(await seqs(id)).toEqual([[1, 'ticket.created']]);
+});
+
+it('status: illegal move is 409; customer reply on waiting moves it to in_progress', async () => {
+  const id = (await create(acme.ann)).body.id as string;
+  const illegal = await move(acme.agent, id, 'waiting_on_customer');
+  expect([illegal.status, illegal.body.error.code]).toEqual([
+    409,
+    'INVALID_STATUS_TRANSITION',
+  ]);
+  expect(illegal.body.error.details.allowed).toEqual([
+    'in_progress',
+    'resolved',
+    'closed',
+  ]);
+  expect((await move(acme.ann, id, 'closed')).status).toBe(403);
+
+  expect((await move(acme.agent, id, 'in_progress')).body.status).toBe(
+    'in_progress',
+  );
+  expect((await move(acme.agent, id, 'waiting_on_customer')).status).toBe(200);
+  const reply = await post(acme.ann, id, { body: 'Here are the logs' });
+  expect(reply.body.ticket.status).toBe('in_progress');
+});
+
+it('each action adds exactly one event with the next seq', async () => {
+  const id = (await create(acme.ann)).body.id as string;
+  await move(acme.agent, id, 'in_progress');
+  await post(acme.agent, id, { body: 'On it' });
+  await post(acme.agent, id, { body: 'Checked logs', visibility: 'internal' });
+  await move(acme.agent, id, 'resolved');
+  expect(await seqs(id)).toEqual([
+    [1, 'ticket.created'],
+    [2, 'status.changed'],
+    [3, 'message.created'],
+    [4, 'message.created'],
+    [5, 'status.changed'],
+  ]);
+  expect((await get(acme.ann, id)).body.seq).toBe(5);
+
+  // A reply that also moves the status writes one event per change.
+  const reopened = await post(acme.ann, id, { body: 'Still broken' });
+  expect(reopened.body.ticket.status).toBe('open');
+  expect((await seqs(id)).slice(5)).toEqual([
+    [6, 'message.created'],
+    [7, 'status.changed'],
+  ]);
+});
+
+it('closed tickets take no more messages', async () => {
+  const id = (await create(acme.ann)).body.id as string;
+  await move(acme.agent, id, 'closed');
+  const res = await post(acme.ann, id, { body: 'Hello?' });
+  expect([res.status, res.body.error.code]).toEqual([409, 'TICKET_CLOSED']);
 });

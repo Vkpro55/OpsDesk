@@ -2,14 +2,16 @@ import { Types, type QueryFilter } from 'mongoose';
 import { getContext } from '../middleware/requestContext.js';
 import { Counter } from '../models/counter.js';
 import { Membership } from '../models/membership.js';
+import type { VISIBILITIES } from '../models/message.js';
 import { Organization, type PRIORITIES } from '../models/organization.js';
 import { Ticket } from '../models/ticket.js';
 import { TicketEvent } from '../models/ticketEvent.js';
 import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
+import { assertTransition, type TicketStatus } from './ticketStateMachine.js';
 
-type TicketDoc = InstanceType<typeof Ticket>;
+export type TicketDoc = InstanceType<typeof Ticket>;
 
 export interface NewTicket {
   subject: string;
@@ -21,7 +23,7 @@ export interface NewTicket {
 
 const FIRST_TICKET_NUMBER = 1001;
 
-const viewer = (): Viewer & { orgId: string } => {
+export const viewer = (): Viewer & { orgId: string } => {
   const { orgId, userId, role } = getContext()!;
   return { orgId: orgId!, userId: userId!, role: role! };
 };
@@ -99,11 +101,65 @@ export async function createTicket({ requesterId, ...input }: NewTicket) {
   return toTicketDTO(ticket, me);
 }
 
-export async function getTicket(id: string) {
-  const me = viewer();
+export async function findVisibleTicket(id: string, me: Viewer) {
   const ticket = await Ticket.findById(id);
   if (!ticket || !canViewTicket(me, ticket))
     throw new AppError('TICKET_NOT_FOUND', 404, 'Ticket not found.');
+  return ticket;
+}
+
+export async function getTicket(id: string) {
+  const me = viewer();
+  return toTicketDTO(await findVisibleTicket(id, me), me);
+}
+
+export interface Change {
+  type: string;
+  payload: object;
+  visibility: (typeof VISIBILITIES)[number];
+}
+
+// Call inside a transaction. One event per change, numbered from the ticket's
+// seq; a concurrent change to the same ticket write-conflicts and retries.
+export async function recordChanges(
+  ticket: TicketDoc,
+  me: Viewer,
+  changes: Change[],
+  $set: { status?: TicketStatus } = {},
+) {
+  const updated = await Ticket.findByIdAndUpdate(
+    ticket._id,
+    {
+      $inc: { seq: changes.length },
+      $set: { ...$set, lastActivityAt: new Date() },
+    },
+    { new: true },
+  );
+  const first = updated!.seq - changes.length + 1;
+  await TicketEvent.insertMany(
+    changes.map((c, i) => ({
+      ...c,
+      ticketId: ticket._id,
+      seq: first + i,
+      actorId: me.userId,
+    })),
+  );
+  return updated!;
+}
+
+export async function changeStatus(id: string, to: TicketStatus) {
+  const me = viewer();
+  const ticket = await withTransaction(async () => {
+    const ticket = await findVisibleTicket(id, me);
+    const from = ticket.status as TicketStatus;
+    assertTransition(from, to, me.role);
+    return recordChanges(
+      ticket,
+      me,
+      [{ type: 'status.changed', payload: { from, to }, visibility: 'public' }],
+      { status: to },
+    );
+  });
   return toTicketDTO(ticket, me);
 }
 

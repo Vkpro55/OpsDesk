@@ -55,6 +55,17 @@ Customers see and list only tickets they requested; agents, managers and owners 
 
 Ticket: `{ id, number, subject, description, status, priority, category, tags, requesterId, assigneeId, mergedInto, links, seq, lastActivityAt, createdAt, updatedAt }`, plus `sla` for staff only. Numbers start at 1001 per org.
 
+### Conversation and status
+All three return `404 TICKET_NOT_FOUND` when the caller can't see the ticket.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/tickets/:id/messages` | – | `{ items }`, oldest first. Each item is `{ kind: 'message', id, authorId, body, visibility, mentions, attachments, createdAt }` or an activity line `{ kind: 'event', id, seq, type, payload, actorId, createdAt }`. **Customers get public items only** |
+| POST | `/tickets/:id/messages` | `{ body, visibility?: 'public'\|'internal', mentions?: [userId] }` | 201 `{ message, ticket }`. `403 FORBIDDEN` (customer sends `internal`), `400 INVALID_MENTION` (not active staff of the org), `409 TICKET_CLOSED` |
+| POST | `/tickets/:id/status` | `{ to }` | 200 ticket. `409 INVALID_STATUS_TRANSITION` with `details: { from, to, allowed }`; `403 FORBIDDEN` if a customer does anything but reopen a resolved ticket |
+
+Automatic moves on a **public** reply: customer on `waiting_on_customer` → `in_progress`, customer on `resolved` → `open`, staff on `open` → `in_progress`. Every change bumps `ticket.seq` and writes one event per change (`message.created`, `status.changed`) in the same transaction; a note's event is `internal`, status events are `public`.
+
 ## Invites (public)
 | Method | Path | Body | Response |
 |---|---|---|---|

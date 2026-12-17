@@ -2,8 +2,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { auth, tenancy } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
+import { VISIBILITIES } from '../models/message.js';
 import { PRIORITIES } from '../models/organization.js';
+import { TICKET_STATUSES } from '../models/ticket.js';
 import {
+  listForViewer,
+  postMessage,
+  type NewMessage,
+} from '../services/messages.js';
+import {
+  changeStatus,
   createTicket,
   getTicket,
   listTickets,
@@ -31,6 +39,16 @@ const listQuery = z
   })
   .strict();
 
+const messageBody = z
+  .object({
+    body: z.string().trim().min(1).max(10_000),
+    visibility: z.enum(VISIBILITIES).default('public'),
+    mentions: z.array(objectId).max(20).default([]),
+  })
+  .strict();
+
+const statusBody = z.object({ to: z.enum(TICKET_STATUSES) }).strict();
+
 const ticketsRouter = Router();
 ticketsRouter.use(auth, tenancy);
 
@@ -45,5 +63,31 @@ ticketsRouter.get('/', validate({ query: listQuery }), async (req, res) => {
 ticketsRouter.get('/:id', validate({ params: idParams }), async (req, res) => {
   res.json(await getTicket(req.params.id as string));
 });
+
+ticketsRouter.get(
+  '/:id/messages',
+  validate({ params: idParams }),
+  async (req, res) => {
+    res.json(await listForViewer(req.params.id as string));
+  },
+);
+
+ticketsRouter.post(
+  '/:id/messages',
+  validate({ params: idParams, body: messageBody }),
+  async (req, res) => {
+    res
+      .status(201)
+      .json(await postMessage(req.params.id as string, req.body as NewMessage));
+  },
+);
+
+ticketsRouter.post(
+  '/:id/status',
+  validate({ params: idParams, body: statusBody }),
+  async (req, res) => {
+    res.json(await changeStatus(req.params.id as string, req.body.to));
+  },
+);
 
 export { ticketsRouter };
