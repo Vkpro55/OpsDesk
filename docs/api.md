@@ -44,6 +44,17 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 - `categories`: up to 50 unique (case-insensitive) names, 1–40 chars.
 - `autoAssignMode`: `off|round_robin|least_loaded`.
 
+## Tickets (any member)
+Customers see and list only tickets they requested; agents, managers and owners see every ticket in the org (ADR-020).
+
+| Method | Path | Body / query | Response |
+|---|---|---|---|
+| POST | `/tickets` | `{ subject, description, category, priority?, requesterId? }` | 201 ticket. `priority`: `urgent\|high\|medium\|low` (default `medium`). `category` must be one of the org's categories, else `400 INVALID_CATEGORY`. `requesterId`: staff only (ignored for customers), an active customer of the org, else `400 INVALID_REQUESTER`; omitted = the caller |
+| GET | `/tickets` | `?limit=1..100` (default 25) `&cursor=` | `{ items: [ticket], nextCursor }`, newest `updatedAt` first. Pass `nextCursor` back as `cursor` for the next page; `null` = last page |
+| GET | `/tickets/:id` | – | ticket. `404 TICKET_NOT_FOUND` if missing **or** not visible to the caller |
+
+Ticket: `{ id, number, subject, description, status, priority, category, tags, requesterId, assigneeId, mergedInto, links, seq, lastActivityAt, createdAt, updatedAt }`, plus `sla` for staff only. Numbers start at 1001 per org.
+
 ## Invites (public)
 | Method | Path | Body | Response |
 |---|---|---|---|

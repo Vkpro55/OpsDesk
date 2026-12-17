@@ -7,6 +7,7 @@ import { meRouter } from './routes/me.js';
 import { invitesRouter } from './routes/invites.js';
 import { membersRouter } from './routes/members.js';
 import { orgRouter } from './routes/org.js';
+import { ticketsRouter } from './routes/tickets.js';
 
 const app = express();
 app.use(requestContext);
@@ -18,6 +19,7 @@ app.use('/api/v1', meRouter);
 app.use('/api/v1/members', membersRouter);
 app.use('/api/v1/invites', invitesRouter);
 app.use('/api/v1/org', orgRouter);
+app.use('/api/v1/tickets', ticketsRouter);
 
 app.use(notFound);
 app.use(errorHandler);

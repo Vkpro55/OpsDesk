@@ -8,7 +8,8 @@ import { changeRole, listMembers, removeMember } from '../services/members.js';
 import { email } from './auth.js';
 
 const role = z.enum(ROLES).exclude(['owner']);
-const idParams = z.object({ id: z.string().regex(/^[0-9a-f]{24}$/i) });
+export const objectId = z.string().regex(/^[0-9a-f]{24}$/i);
+export const idParams = z.object({ id: objectId });
 const inviteBody = z.object({ email, role });
 const roleBody = z.object({ role });
 

@@ -59,7 +59,8 @@ const ticketSchema = new Schema(
 ticketSchema.plugin(tenantPlugin);
 ticketSchema.index({ orgId: 1, status: 1, priority: 1, updatedAt: -1 });
 ticketSchema.index({ orgId: 1, assigneeId: 1, status: 1, updatedAt: -1 });
-ticketSchema.index({ orgId: 1, requesterId: 1, createdAt: -1 });
+ticketSchema.index({ orgId: 1, requesterId: 1, updatedAt: -1, _id: -1 });
+ticketSchema.index({ orgId: 1, updatedAt: -1, _id: -1 });
 ticketSchema.index({ orgId: 1, number: 1 }, { unique: true });
 
 export const Ticket = model('Ticket', ticketSchema);

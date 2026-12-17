@@ -29,4 +29,4 @@ Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`.
 `runAs({ orgId }, fn)` (`middleware/requestContext.ts`) runs `fn` with that org in the context, so the plugin scopes it. Used by invite accept; background jobs will use it with the `orgId` from the job payload.
 
 ## Tests
-Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`, `ticketModels.test.ts`.
+Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`, `ticketModels.test.ts`, `tickets.test.ts`.

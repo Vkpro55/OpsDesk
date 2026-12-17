@@ -96,4 +96,10 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Date: 2026-12-17 · Status: Accepted (ticket 4.1)
 - Decision: tenant model `Counter { key: 'ticketNumber' | 'roundRobin', value }`, unique `{ orgId, key }`, bumped with an upserted `$inc` inside the mutation's transaction. `Organization.nextTicketNumber` removed.
 - Alternatives: `$inc` on `Organization.nextTicketNumber` (one less model, but every ticket create writes the org doc).
-- Consequences: ticket creates never write-conflict with a Settings save. The first `ticketNumber` is 1; the create service decides the display offset (e.g. 1000 + value).
+- Consequences: ticket creates never write-conflict with a Settings save. Stored `number` = 1000 + counter value, so each org's first ticket is #1001.
+
+## ADR-020: Agents see every ticket in their org
+- Date: 2026-12-17 · Status: Accepted (ticket 4.3)
+- Decision: `canViewTicket` in `services/ticketPolicy.ts`: staff (agent and above) see all org tickets; customers only those they requested. REST and sockets (M5) both call it. Hidden and missing tickets both return `404 TICKET_NOT_FOUND`.
+- Alternatives: agents see assigned + unassigned only (the brief's wording; every reassignment would change who may view and force room kicks in M5).
+- Consequences: teammates can cover each other's tickets; one branch in the policy.
