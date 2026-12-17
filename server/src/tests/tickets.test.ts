@@ -269,6 +269,33 @@ it('each action adds exactly one event with the next seq', async () => {
   ]);
 });
 
+it('portal data: counts and status filter are per customer; thread carries names; /me has categories', async () => {
+  const id = (await create(acme.bob)).body.id as string;
+  await move(acme.agent, id, 'resolved');
+
+  const counts = (await request(app).get('/api/v1/tickets/counts').set(as(acme.bob)))
+    .body as Record<string, number>;
+  const all = (await list(acme.bob, { limit: 100 })).body.items as { status: string }[];
+  expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(all.length);
+  expect(counts.resolved).toBe(all.filter((t) => t.status === 'resolved').length);
+
+  const resolved = (await list(acme.bob, { status: 'resolved,closed' })).body.items as {
+    status: string;
+  }[];
+  expect(resolved.length).toBe(counts.resolved + counts.closed);
+  expect(resolved.every((t) => ['resolved', 'closed'].includes(t.status))).toBe(true);
+  expect((await list(acme.bob, { status: 'nope' })).status).toBe(400);
+
+  await post(acme.agent, id, { body: 'Fixed it' });
+  const items = await request(app).get(`/api/v1/tickets/${id}/messages`).set(as(acme.bob));
+  expect(items.body.items).toContainEqual(
+    expect.objectContaining({ kind: 'message', body: 'Fixed it', authorName: 'agent' }),
+  );
+
+  const me = await request(app).get('/api/v1/me').set(as(acme.bob));
+  expect(me.body.org.categories).toEqual(['general', 'billing', 'technical']);
+});
+
 it('closed tickets take no more messages', async () => {
   const id = (await create(acme.ann)).body.id as string;
   await move(acme.agent, id, 'closed');

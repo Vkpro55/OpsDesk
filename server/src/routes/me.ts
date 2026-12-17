@@ -12,7 +12,11 @@ meRouter.get('/me', auth, tenancy, async (_req, res) => {
     User.findById(userId),
     Organization.findById(orgId),
   ]);
-  res.json({ user: user!.toPublic(), org: org!.toPublic(), role });
+  res.json({
+    user: user!.toPublic(),
+    org: { ...org!.toPublic(), categories: org!.settings.categories },
+    role,
+  });
 });
 
 export { meRouter };

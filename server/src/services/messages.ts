@@ -1,6 +1,7 @@
 import { Membership } from '../models/membership.js';
 import { Message, type VISIBILITIES } from '../models/message.js';
 import { TicketEvent } from '../models/ticketEvent.js';
+import { User } from '../models/user.js';
 import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import type { Viewer } from './ticketPolicy.js';
@@ -63,9 +64,22 @@ export async function listForViewer(ticketId: string) {
       ...onlyPublic,
     }).sort({ seq: 1 }),
   ]);
+  const ids = [...messages.map((m) => m.authorId), ...events.map((e) => e.actorId)];
+  const users = await User.find({ _id: { $in: ids } }).select('name');
+  const nameOf = (id: unknown) =>
+    users.find((u) => u._id.equals(String(id)))?.name ?? null;
+
   const items = [
-    ...messages.map((m) => ({ kind: 'message' as const, ...toMessageDTO(m) })),
-    ...events.map((e) => ({ kind: 'event' as const, ...toEventDTO(e) })),
+    ...messages.map((m) => ({
+      kind: 'message' as const,
+      ...toMessageDTO(m),
+      authorName: nameOf(m.authorId),
+    })),
+    ...events.map((e) => ({
+      kind: 'event' as const,
+      ...toEventDTO(e),
+      actorName: e.actorId ? nameOf(e.actorId) : null,
+    })),
   ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   return { items };
 }

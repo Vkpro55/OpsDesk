@@ -7,6 +7,28 @@ const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 export const relativeDays = (iso: string, now = Date.now()) =>
   relative.format(Math.round((new Date(iso).getTime() - now) / DAY_MS), 'day')
 
+// "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago"
+export function timeAgo(iso: string, now = Date.now()) {
+  const mins = Math.floor((now - new Date(iso).getTime()) / 60_000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min ago`
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)} h ago`
+  return relativeDays(iso, now)
+}
+
+const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+// "24 Nov"
+export const shortDate = (iso: string) => dayMonth.format(new Date(iso))
+
+// "09:12" today, "24 Nov, 09:12" on other days
+export function messageTime(iso: string, now = new Date()) {
+  const date = new Date(iso)
+  const time = clock.format(date)
+  return date.toDateString() === now.toDateString() ? time : `${dayMonth.format(date)}, ${time}`
+}
+
 export const initials = (name: string) =>
   name
     .trim()

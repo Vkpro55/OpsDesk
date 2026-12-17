@@ -17,7 +17,7 @@ Auth: `Authorization: Bearer <accessToken>`. "Session" responses return `{ user,
 | POST | `/auth/google` | public | `{ idToken, orgName? }` | 201 (with `orgName`, new org) or 200 session |
 | POST | `/auth/refresh` | `rt` cookie | – | 200 `{ accessToken }`, rotates the cookie. `401 INVALID_REFRESH_TOKEN` |
 | POST | `/auth/logout` | `rt` cookie | – | 204 |
-| GET | `/me` | any member | – | `{ user, org, role }` |
+| GET | `/me` | any member | – | `{ user, org: { id, name, slug, categories }, role }` |
 
 ## Members (manager and above)
 A role can only grant or manage roles **below** its own (owner > manager > agent > customer). The owner can never be changed or removed.
@@ -50,7 +50,8 @@ Customers see and list only tickets they requested; agents, managers and owners 
 | Method | Path | Body / query | Response |
 |---|---|---|---|
 | POST | `/tickets` | `{ subject, description, category, priority?, requesterId? }` | 201 ticket. `priority`: `urgent\|high\|medium\|low` (default `medium`). `category` must be one of the org's categories, else `400 INVALID_CATEGORY`. `requesterId`: staff only (ignored for customers), an active customer of the org, else `400 INVALID_REQUESTER`; omitted = the caller |
-| GET | `/tickets` | `?limit=1..100` (default 25) `&cursor=` | `{ items: [ticket], nextCursor }`, newest `updatedAt` first. Pass `nextCursor` back as `cursor` for the next page; `null` = last page |
+| GET | `/tickets` | `?limit=1..100` (default 25) `&cursor=` `&status=open,in_progress` (optional, comma-separated) | `{ items: [ticket], nextCursor }`, newest `updatedAt` first. Pass `nextCursor` back as `cursor` for the next page; `null` = last page |
+| GET | `/tickets/counts` | – | `{ open, in_progress, waiting_on_customer, resolved, closed }`: counts of the tickets the caller can see |
 | GET | `/tickets/:id` | – | ticket. `404 TICKET_NOT_FOUND` if missing **or** not visible to the caller |
 
 Ticket: `{ id, number, subject, description, status, priority, category, tags, requesterId, assigneeId, mergedInto, links, seq, lastActivityAt, createdAt, updatedAt }`, plus `sla` for staff only. Numbers start at 1001 per org.
@@ -60,7 +61,7 @@ All three return `404 TICKET_NOT_FOUND` when the caller can't see the ticket.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/tickets/:id/messages` | – | `{ items }`, oldest first. Each item is `{ kind: 'message', id, authorId, body, visibility, mentions, attachments, createdAt }` or an activity line `{ kind: 'event', id, seq, type, payload, actorId, createdAt }`. **Customers get public items only** |
+| GET | `/tickets/:id/messages` | – | `{ items }`, oldest first. Each item is `{ kind: 'message', id, authorId, authorName, body, visibility, mentions, attachments, createdAt }` or an activity line `{ kind: 'event', id, seq, type, payload, actorId, actorName, createdAt }`. **Customers get public items only** |
 | POST | `/tickets/:id/messages` | `{ body, visibility?: 'public'\|'internal', mentions?: [userId] }` | 201 `{ message, ticket }`. `403 FORBIDDEN` (customer sends `internal`), `400 INVALID_MENTION` (not active staff of the org), `409 TICKET_CLOSED` |
 | POST | `/tickets/:id/status` | `{ to }` | 200 ticket. `409 INVALID_STATUS_TRANSITION` with `details: { from, to, allowed }`; `403 FORBIDDEN` if a customer does anything but reopen a resolved ticket |
 

@@ -12,6 +12,7 @@ import {
 } from '../services/messages.js';
 import {
   changeStatus,
+  countTickets,
   createTicket,
   getTicket,
   listTickets,
@@ -36,6 +37,11 @@ const listQuery = z
       .regex(/^\d{1,15}_[0-9a-f]{24}$/i, 'Invalid cursor.')
       .optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),
+    status: z
+      .string()
+      .transform((s) => s.split(','))
+      .pipe(z.array(z.enum(TICKET_STATUSES)))
+      .optional(),
   })
   .strict();
 
@@ -58,6 +64,10 @@ ticketsRouter.post('/', validate({ body: createBody }), async (req, res) => {
 
 ticketsRouter.get('/', validate({ query: listQuery }), async (req, res) => {
   res.json(await listTickets(req.query as z.infer<typeof listQuery>));
+});
+
+ticketsRouter.get('/counts', async (_req, res) => {
+  res.json(await countTickets());
 });
 
 ticketsRouter.get('/:id', validate({ params: idParams }), async (req, res) => {

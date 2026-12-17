@@ -4,7 +4,7 @@ import { Counter } from '../models/counter.js';
 import { Membership } from '../models/membership.js';
 import type { VISIBILITIES } from '../models/message.js';
 import { Organization, type PRIORITIES } from '../models/organization.js';
-import { Ticket } from '../models/ticket.js';
+import { TICKET_STATUSES, Ticket } from '../models/ticket.js';
 import { TicketEvent } from '../models/ticketEvent.js';
 import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
@@ -163,18 +163,37 @@ export async function changeStatus(id: string, to: TicketStatus) {
   return toTicketDTO(ticket, me);
 }
 
+// ponytail: counts the org's whole index per call; cache in Redis (M8) if the queue page gets slow.
+export async function countTickets() {
+  const me = viewer();
+  const mine =
+    me.role === 'customer'
+      ? [{ $match: { requesterId: new Types.ObjectId(me.userId) } }]
+      : [];
+  const rows = await Ticket.aggregate<{ _id: TicketStatus; n: number }>([
+    ...mine,
+    { $group: { _id: '$status', n: { $sum: 1 } } },
+  ]);
+  return Object.fromEntries(
+    TICKET_STATUSES.map((s) => [s, rows.find((r) => r._id === s)?.n ?? 0]),
+  ) as Record<TicketStatus, number>;
+}
+
 // Cursor = "<updatedAt ms>_<id>" of the last item; the next page is everything
 // strictly older in (updatedAt desc, _id desc) order.
 export async function listTickets({
   cursor,
   limit,
+  status,
 }: {
   cursor?: string;
   limit: number;
+  status?: TicketStatus[];
 }) {
   const me = viewer();
   const filter: QueryFilter<TicketDoc> = {};
   if (me.role === 'customer') filter.requesterId = me.userId;
+  if (status?.length) filter.status = { $in: status };
   if (cursor) {
     const [ms, id] = cursor.split('_');
     const updatedAt = new Date(Number(ms));

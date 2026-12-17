@@ -10,6 +10,7 @@ const FIELD_BY_CODE: Record<string, string> = {
   INVALID_CREDENTIALS: 'password',
   INVITE_EXISTS: 'email',
   ALREADY_MEMBER: 'email',
+  INVALID_CATEGORY: 'category',
 }
 
 interface ZodIssue {

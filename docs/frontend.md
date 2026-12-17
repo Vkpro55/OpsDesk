@@ -25,6 +25,7 @@ Read before any change in `client/`. Agreed 2026-11-27.
   - `components/ui/` presentational primitives (Button, Input, Card, FormError). Props in, markup out, no fetching.
   - `components/` shared composites (AuthLayout, StaffLayout, Sidebar, PageHeader).
 - Session: the access token lives in `lib/api.ts` (sent as Bearer, refreshed once on 401). `Session` = `GET /me` (`user`, `org`, `role`), restored on reload via the refresh cookie. Role is for showing/hiding only; the server checks it.
+- Customer portal: `PortalLayout` (top bar, no sidebar) at `/portal`, `/portal/new`, `/portal/tickets/:id`. Customers who open a staff URL go to `/portal`; staff who open a portal URL go to `/tickets`. `StatusBadge` and the status/priority labels in `features/tickets/tickets.ts` are shared by both apps.
 - Staff nav: `features/staff/nav.ts` is the one list of pages + minimum role. A new staff page = one entry there + one `<Route>` inside `StaffLayout`. Pages not built yet stay out of the list.
   - `pages/` thin: wire a feature hook to UI.
 - Forms: React 19 `useActionState` + `<form action>`, uncontrolled inputs read via `FormData`. Native validation attributes (`required`, `type="email"`, `minLength`). Echo submitted values (never passwords) back as `defaultValue`, because React resets forms after an action.

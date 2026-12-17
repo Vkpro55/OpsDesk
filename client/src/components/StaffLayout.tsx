@@ -1,7 +1,6 @@
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { atLeast, useSession } from '../features/auth/session'
 import { canOpen, navFor } from '../features/staff/nav'
-import { AuthLayout } from './AuthLayout'
 import { Sidebar } from './Sidebar'
 
 export function StaffLayout() {
@@ -10,15 +9,7 @@ export function StaffLayout() {
 
   if (!session) return <Navigate to="/signin" replace />
 
-  if (!atLeast(session.role, 'agent')) {
-    return (
-      <AuthLayout
-        title="This area is for your support team"
-        subtitle={`You're signed in to ${session.org.name} as a customer.`}
-        footer={<Link to="/signin">Sign in with another account</Link>}
-      />
-    )
-  }
+  if (!atLeast(session.role, 'agent')) return <Navigate to="/portal" replace />
 
   if (!canOpen(session.role, pathname)) return <Navigate to="/tickets" replace />
 

@@ -1,8 +1,12 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { PortalLayout } from './components/PortalLayout'
 import { StaffLayout } from './components/StaffLayout'
 import { AcceptInvite } from './pages/AcceptInvite'
 import { CreateOrg } from './pages/CreateOrg'
+import { CustomerTicket } from './pages/CustomerTicket'
 import { Members } from './pages/Members'
+import { MyTickets } from './pages/MyTickets'
+import { NewTicket } from './pages/NewTicket'
 import { Settings } from './pages/Settings'
 import { SignIn } from './pages/SignIn'
 import { Tickets } from './pages/Tickets'
@@ -18,6 +22,11 @@ export default function App() {
         <Route path="/tickets" element={<Tickets />} />
         <Route path="/members" element={<Members />} />
         <Route path="/settings" element={<Settings />} />
+      </Route>
+      <Route element={<PortalLayout />}>
+        <Route path="/portal" element={<MyTickets />} />
+        <Route path="/portal/new" element={<NewTicket />} />
+        <Route path="/portal/tickets/:id" element={<CustomerTicket />} />
       </Route>
     </Routes>
   )

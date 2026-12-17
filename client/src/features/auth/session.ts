@@ -11,7 +11,7 @@ export const outranks = (a: Role, b: Role) => ROLES.indexOf(a) < ROLES.indexOf(b
 // Role is for the UI only (what to show). The server checks it again on every request.
 export interface Session {
   user: { id: string; email: string; name: string }
-  org: { id: string; name: string; slug: string }
+  org: { id: string; name: string; slug: string; categories: string[] }
   role: Role
 }
 

@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { initials, relativeDays } from './format'
+import { initials, relativeDays, timeAgo } from './format'
+
+it('timeAgo: minutes, then hours, then days', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z')
+  expect(timeAgo('2026-12-01T11:59:40Z', now)).toBe('just now')
+  expect(timeAgo('2026-12-01T11:55:00Z', now)).toBe('5 min ago')
+  expect(timeAgo('2026-12-01T09:00:00Z', now)).toBe('3 h ago')
+  expect(timeAgo('2026-11-29T12:00:00Z', now)).toBe('2 days ago')
+})
 
 it('relativeDays rounds to whole days in both directions', () => {
   const now = Date.parse('2026-12-01T12:00:00Z')
