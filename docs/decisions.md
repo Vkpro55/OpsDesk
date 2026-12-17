@@ -91,3 +91,9 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Context: SLA clocks run only in business hours, and business hours are set per weekday.
 - Decision: store every SLA target as whole **business minutes**. "1h"/"3d" exist only in the Settings form. In the form, 1d = the org's longest open day (540 min with 09:00–18:00). Timezone is an IANA name; business hours are `{ mon..sun: { open, close } | null }`. Priorities stay `urgent|high|medium|low` in data; the UI labels them P1–P4 (medium = "Normal"). Name and timezone are owner-only: a non-owner sending them gets 403.
 - Consequences: one unit for all SLA math in `sla.ts`. Changing hours later does not rescale stored minutes (540 may then display as "1d 1h"). New targets apply to new tickets only.
+
+## ADR-019: Ticket numbers and round-robin pointer live in a tenant `Counter`
+- Date: 2026-12-17 · Status: Accepted (ticket 4.1)
+- Decision: tenant model `Counter { key: 'ticketNumber' | 'roundRobin', value }`, unique `{ orgId, key }`, bumped with an upserted `$inc` inside the mutation's transaction. `Organization.nextTicketNumber` removed.
+- Alternatives: `$inc` on `Organization.nextTicketNumber` (one less model, but every ticket create writes the org doc).
+- Consequences: ticket creates never write-conflict with a Settings save. The first `ticketNumber` is 1; the create service decides the display offset (e.g. 1000 + value).

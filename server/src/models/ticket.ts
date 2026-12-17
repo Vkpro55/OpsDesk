@@ -1,0 +1,65 @@
+import { Schema, model } from 'mongoose';
+import { PRIORITIES } from './organization.js';
+import { tenantPlugin } from './plugins/tenant.js';
+
+export const TICKET_STATUSES = [
+  'open',
+  'in_progress',
+  'waiting_on_customer',
+  'resolved',
+  'closed',
+] as const;
+export const SLA_STATES = [
+  'on_track',
+  'at_risk',
+  'breached',
+  'met',
+  'paused',
+] as const;
+
+const slaClock = () => ({
+  targetMin: Number,
+  warnAt: Date,
+  dueAt: Date,
+  metAt: Date,
+  state: { type: String, enum: SLA_STATES, default: 'on_track' },
+});
+
+const slaSchema = new Schema(
+  {
+    firstResponse: new Schema(slaClock(), { _id: false }),
+    resolution: new Schema(
+      { ...slaClock(), remainingMin: Number, businessMinutes: Number },
+      { _id: false },
+    ),
+  },
+  { _id: false },
+);
+
+const ticketSchema = new Schema(
+  {
+    number: { type: Number, required: true },
+    subject: { type: String, required: true, trim: true },
+    description: { type: String, required: true },
+    status: { type: String, enum: TICKET_STATUSES, default: 'open' },
+    priority: { type: String, enum: PRIORITIES, default: 'medium' },
+    category: { type: String, required: true },
+    tags: { type: [String], default: [] },
+    requesterId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    assigneeId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    sla: slaSchema,
+    seq: { type: Number, default: 0 },
+    mergedInto: { type: Schema.Types.ObjectId, ref: 'Ticket', default: null },
+    links: [{ type: Schema.Types.ObjectId, ref: 'Ticket' }],
+    lastActivityAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true },
+);
+
+ticketSchema.plugin(tenantPlugin);
+ticketSchema.index({ orgId: 1, status: 1, priority: 1, updatedAt: -1 });
+ticketSchema.index({ orgId: 1, assigneeId: 1, status: 1, updatedAt: -1 });
+ticketSchema.index({ orgId: 1, requesterId: 1, createdAt: -1 });
+ticketSchema.index({ orgId: 1, number: 1 }, { unique: true });
+
+export const Ticket = model('Ticket', ticketSchema);

@@ -12,7 +12,7 @@ How OpsDesk keeps one org's data away from another (ADR-002).
 - **Create / save / insertMany:** fills in `orgId`, or throws `TENANT_MISMATCH` if the document carries another org's id. Runs on `validate` and `save`, so it fires before the required-field check and also when validation is skipped.
 - **No org in context:** throws `TENANT_CONTEXT_MISSING`. Forgetting the context fails loudly; it never returns everything.
 
-Models using it: `Invite`.
+Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`.
 
 ## Models without the plugin
 | Model | Why | How it stays safe |
@@ -29,4 +29,4 @@ Models using it: `Invite`.
 `runAs({ orgId }, fn)` (`middleware/requestContext.ts`) runs `fn` with that org in the context, so the plugin scopes it. Used by invite accept; background jobs will use it with the `orgId` from the job payload.
 
 ## Tests
-Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`.
+Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`, `ticketModels.test.ts`.

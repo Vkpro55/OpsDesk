@@ -82,7 +82,6 @@ const organizationSchema = new Schema(
     },
     settings: { type: settingsSchema, default: () => ({}) },
     plan: { type: String, enum: PLANS, default: 'free' },
-    nextTicketNumber: { type: Number, default: 1000 },
   },
   {
     timestamps: true,
