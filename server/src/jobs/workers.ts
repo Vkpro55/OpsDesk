@@ -1,6 +1,7 @@
-import { Worker } from 'bullmq';
+import { UnrecoverableError, Worker } from 'bullmq';
 import { asyncLocalStorage } from '../middleware/requestContext.js';
 import { logger } from '../utils/logger.js';
+import { onJobFailed } from './deadLetters.js';
 import type { Processors } from './processors/index.js';
 import { QUEUE_PREFIX, type QueueName, redisConnection } from './queues.js';
 
@@ -16,7 +17,8 @@ export function startWorkers(processors: Processors) {
         return asyncLocalStorage.run({ orgId, requestId }, async () => {
           const fields = { queue: name, job: job.name, jobId: job.id, attempt: job.attemptsMade + 1 };
           const run = byJob![job.name];
-          if (!run) throw new Error(`No processor for ${name}/${job.name}`);
+          // Retrying can't make a missing processor appear: dead-letter it at once.
+          if (!run) throw new UnrecoverableError(`No processor for ${name}/${job.name}`);
           logger.info(fields, 'job started');
           try {
             const result = await run(job);
@@ -32,6 +34,7 @@ export function startWorkers(processors: Processors) {
       { connection: { ...redisConnection, maxRetriesPerRequest: null }, prefix: QUEUE_PREFIX },
     );
     worker.on('error', (err) => logger.error({ err, queue: name }, 'worker error'));
+    worker.on('failed', (job, err) => onJobFailed(name, job, err));
     return worker;
   });
 }

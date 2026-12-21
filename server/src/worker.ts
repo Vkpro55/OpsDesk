@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
+import { flushDeadLetters } from './jobs/deadLetters.js';
 import { processors } from './jobs/processors/index.js';
+import { closeQueues } from './jobs/queues.js';
 import { startWorkers } from './jobs/workers.js';
 import { connectDB } from './utils/db.js';
 import { logger } from './utils/logger.js';
@@ -22,6 +24,8 @@ async function stop(signal: NodeJS.Signals) {
   logger.info({ signal }, 'worker stopping, finishing active jobs');
   try {
     await Promise.all(workers.map((w) => w.close()));
+    await flushDeadLetters();
+    await closeQueues();
     await mongoose.connection.close();
     await redis.quit();
     logger.info('worker stopped');

@@ -12,13 +12,14 @@ How OpsDesk keeps one org's data away from another (ADR-002).
 - **Create / save / insertMany:** fills in `orgId`, or throws `TENANT_MISMATCH` if the document carries another org's id. Runs on `validate` and `save`, so it fires before the required-field check and also when validation is skipped.
 - **No org in context:** throws `TENANT_CONTEXT_MISSING`. Forgetting the context fails loudly; it never returns everything.
 
-Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`.
+Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`, `Notification`.
 
 ## Models without the plugin
 | Model | Why | How it stays safe |
 |---|---|---|
 | `Organization`, `User` | Global: a user can belong to several orgs | Looked up by id from the auth context |
 | `Membership` | Login and refresh look memberships up across orgs by `userId` | Every org-facing query filters `orgId` from the context by hand (`services/members.ts`, `tenancy` middleware). Covered by the cross-org test in `members.test.ts` |
+| `DeadLetter` | A failed job may belong to no org (a system sweep), and the worker writes it outside any request | Stores the job's `orgId`; requeue and discard filter `orgId` from the context by hand (`services/deadLetters.ts`). Covered by the cross-org test in `jobs.test.ts` |
 
 ## `skipTenant` uses (audited)
 | Where | Why it's safe |
