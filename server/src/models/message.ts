@@ -4,7 +4,9 @@ import { tenantPlugin } from './plugins/tenant.js';
 export const VISIBILITIES = ['public', 'internal'] as const;
 export const ATTACHMENT_STATUSES = ['processing', 'ready', 'rejected'] as const;
 
-const attachmentSchema = new Schema({
+// contentType is the type the file's extension claims; the attachment-processing
+// job checks the bytes match before it becomes ready.
+export const attachmentSchema = new Schema({
   name: { type: String, required: true },
   contentType: { type: String, required: true },
   size: { type: Number, required: true },

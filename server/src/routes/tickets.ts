@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
+import { acceptFiles } from '../middleware/upload.js';
 import { idParams, objectId, validate } from '../middleware/validate.js';
+import { findAttachment, toUploads } from '../services/attachments.js';
 import { VISIBILITIES } from '../models/message.js';
 import { PRIORITIES } from '../models/organization.js';
 import { TICKET_STATUSES } from '../models/ticket.js';
@@ -55,7 +57,10 @@ const messageBody = z
   .object({
     body: z.string().trim().min(1).max(10_000),
     visibility: z.enum(VISIBILITIES).default('public'),
-    mentions: z.array(objectId).max(20).default([]),
+    // A multipart form sends one mention as a plain string.
+    mentions: z
+      .preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(objectId).max(20))
+      .default([]),
   })
   .strict();
 
@@ -83,8 +88,9 @@ const editBody = z
 const ticketsRouter = Router();
 ticketsRouter.use(auth, tenancy);
 
-ticketsRouter.post('/', validate({ body: createBody }), async (req, res) => {
-  res.status(201).json(await createTicket(req.body as NewTicket));
+// JSON, or multipart with the same fields plus up to 5 "files".
+ticketsRouter.post('/', acceptFiles, validate({ body: createBody }), async (req, res) => {
+  res.status(201).json(await createTicket(req.body as NewTicket, toUploads(req.files as Express.Multer.File[])));
 });
 
 ticketsRouter.get('/', validate({ query: listQuery }), async (req, res) => {
@@ -119,11 +125,31 @@ ticketsRouter.get(
 
 ticketsRouter.post(
   '/:id/messages',
+  acceptFiles,
   validate({ params: idParams, body: messageBody }),
   async (req, res) => {
     res
       .status(201)
-      .json(await postMessage(req.params.id as string, req.body as NewMessage));
+      .json(
+        await postMessage(
+          req.params.id as string,
+          req.body as NewMessage,
+          toUploads(req.files as Express.Multer.File[]),
+        ),
+      );
+  },
+);
+
+ticketsRouter.get(
+  '/:id/attachments/:attachmentId',
+  validate({ params: z.object({ id: objectId, attachmentId: objectId }) }),
+  async (req, res) => {
+    const file = await findAttachment(req.params.id as string, req.params.attachmentId as string);
+    // Always a download, never rendered in our origin; no sniffing past the checked type.
+    res.attachment(file.name);
+    res.type(file.contentType);
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
+    res.sendFile(file.path);
   },
 );
 

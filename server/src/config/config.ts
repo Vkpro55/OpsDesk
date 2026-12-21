@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -10,6 +12,7 @@ export const config: Readonly<{
   redisHost: string;
   redisPort: number;
   googleClientId: string;
+  uploadDir: string;
 }> = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -19,4 +22,8 @@ export const config: Readonly<{
   redisHost: process.env.REDIS_HOST ?? 'localhost',
   redisPort: Number(process.env.REDIS_PORT ?? 6379),
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
+  // Attachments on local disk (ADR-021). The API and the worker must share it.
+  uploadDir:
+    process.env.UPLOAD_DIR ??
+    (process.env.NODE_ENV === 'test' ? join(tmpdir(), 'opsdesk-test-uploads') : 'uploads'),
 };

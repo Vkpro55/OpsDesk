@@ -103,3 +103,9 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Decision: `canViewTicket` in `services/ticketPolicy.ts`: staff (agent and above) see all org tickets; customers only those they requested. REST and sockets (M5) both call it. Hidden and missing tickets both return `404 TICKET_NOT_FOUND`.
 - Alternatives: agents see assigned + unassigned only (the brief's wording; every reassignment would change who may view and force room kicks in M5).
 - Consequences: teammates can cover each other's tickets; one branch in the policy.
+
+## ADR-021: Attachments on local disk, uploaded with multer
+- Date: 2026-12-21 · Status: Accepted (ticket 6.4)
+- Decision: files are saved under `UPLOAD_DIR` (default `uploads/`) with random names; `multer` reads multipart on the existing create-ticket and post-message routes. A job checks magic bytes and marks each file ready or rejected. Downloads go through the API (`canViewTicket`).
+- Alternatives: S3 with presigned uploads (two AWS SDK deps, bucket/IAM/CORS setup); raw-body uploads, one file per request (no dep).
+- Consequences: the API and the worker must share `UPLOAD_DIR`; in a container it needs a mounted volume or files are lost on redeploy. Owner handles that in deployment.

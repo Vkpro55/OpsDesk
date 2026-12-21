@@ -16,6 +16,9 @@ import {
   upsertQueueRow,
   type StatusCounts,
   type ThreadItem,
+  type Attachment,
+  applyAttachmentUpdate,
+  fileProblem,
   type Ticket,
 } from './tickets'
 
@@ -67,7 +70,7 @@ it('staffThread: notes are marked, the requester is "Customer", status lines say
     requesterName: 'Maya',
   } as Ticket
   const msg = (id: string, authorId: string, authorName: string, visibility: 'public' | 'internal') =>
-    ({ kind: 'message', id, authorId, authorName, body: id, visibility, createdAt: '2026-12-01T09:30:00Z' }) as const
+    ({ kind: 'message', id, authorId, authorName, body: id, visibility, attachments: [] as Attachment[], createdAt: '2026-12-01T09:30:00Z' }) as const
   const rows = staffThread(ticket, [
     msg('note', 'neha', 'Neha', 'internal'),
     msg('reply', 'neha', 'Neha', 'public'),
@@ -170,6 +173,7 @@ it('customerThread: description first, own messages as "You", status changes as 
     { kind: 'event', id: 'e1', type: 'ticket.created', payload: {}, actorName: 'Ann', createdAt: '2026-12-01T09:00:00Z' },
     {
       kind: 'message',
+      attachments: [],
       id: 'm1',
       authorId: 'agent1',
       authorName: 'Neha Singh',
@@ -187,6 +191,7 @@ it('customerThread: description first, own messages as "You", status changes as 
     },
     {
       kind: 'message',
+      attachments: [],
       id: 'm2',
       authorId: 'me',
       authorName: 'Ann',
@@ -230,6 +235,7 @@ const live = (seq: number, status: Ticket['status'] = 'open') =>
   ({ id: 't1', seq, status, assigneeId: null, related: { mergedInto: null, links: [] } }) as unknown as Ticket
 const note = (id: string): ThreadItem => ({
   kind: 'message',
+  attachments: [],
   id,
   authorId: 'a',
   authorName: 'Neha',
@@ -311,4 +317,27 @@ it('replay: refetches when the server says so, on an error, or for a merge/link'
   expect(applyReplay(current, { error: { code: 'TICKET_NOT_FOUND', message: 'x' } })).toBe('resync')
   const merged = { ticketId: 't1', seq: 4, item: event('e1', 'ticket.merged') }
   expect(applyReplay(current, { ok: true, seq: 4, events: [{ event: 'ticket:updated', payload: merged }] })).toBe('resync')
+})
+
+it('fileProblem: the server rules (5 files, PNG/JPG/PDF/TXT, 10 MB) before upload', () => {
+  const f = (name: string, size = 10) => ({ name, size })
+  expect(fileProblem([f('receipt.PNG'), f('a.jpeg'), f('b.pdf'), f('c.txt')])).toBeUndefined()
+  expect(fileProblem([f('setup.exe')])).toBe('setup.exe: attach PNG, JPG, PDF or TXT files only.')
+  expect(fileProblem([f('scan.pdf', 10 * 1024 * 1024 + 1)])).toBe('scan.pdf is over 10 MB.')
+  expect(fileProblem(Array.from({ length: 6 }, (_, i) => f(`${i}.png`)))).toBe('Attach up to 5 files.')
+})
+
+it('applyAttachmentUpdate: the check result lands on the description or on its message', () => {
+  const att = (id: string): Attachment => ({ id, name: `${id}.png`, contentType: 'image/png', size: 1, status: 'processing' })
+  const ticket = { id: 't1', attachments: [att('d1')] } as Ticket
+  const items: ThreadItem[] = [
+    { kind: 'message', id: 'm1', authorId: 'c', authorName: 'C', body: 'x', visibility: 'public', attachments: [att('a1'), att('a2')], createdAt: '' },
+  ]
+  const onDescription = applyAttachmentUpdate({ ticket, items }, { ticketId: 't1', messageId: null, attachmentId: 'd1', status: 'ready' })
+  expect(onDescription.ticket.attachments[0]!.status).toBe('ready')
+  expect(onDescription.items).toBe(items)
+
+  const onMessage = applyAttachmentUpdate({ ticket, items }, { ticketId: 't1', messageId: 'm1', attachmentId: 'a2', status: 'rejected' })
+  const message = onMessage.items[0] as Extract<ThreadItem, { kind: 'message' }>
+  expect(message.attachments.map((a) => a.status)).toEqual(['processing', 'rejected'])
 })

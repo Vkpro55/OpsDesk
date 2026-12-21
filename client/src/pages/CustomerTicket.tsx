@@ -1,5 +1,7 @@
 import { useId } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { AttachmentList } from '../components/AttachmentList'
+import { FilePicker } from '../components/FilePicker'
 import { LiveBadge } from '../components/LiveBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button, LinkButton } from '../components/ui/Button'
@@ -92,6 +94,7 @@ export function CustomerTicket() {
                     <span className="text-fg-subtle">{messageTime(row.at)}</span>
                   </span>
                   <p className="whitespace-pre-wrap">{row.body}</p>
+                  <AttachmentList ticketId={state.ticket.id} attachments={row.attachments} />
                 </li>
               ),
             )}
@@ -121,7 +124,10 @@ export function CustomerTicket() {
                   onInput={() => notify('public')}
                   className="resize-none px-4 py-2 text-base"
                 />
-                <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
+                <div className="flex items-start gap-2 border-t border-border px-3 py-2">
+                  <div className="flex-1">
+                    <FilePicker variant="button" />
+                  </div>
                   <Button type="submit" disabled={replying}>
                     {replying ? 'Sending…' : 'Send reply'}
                   </Button>

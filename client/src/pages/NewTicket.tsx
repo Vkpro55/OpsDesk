@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { FilePicker } from '../components/FilePicker'
 import { PageHeader } from '../components/PageHeader'
 import { Button, LinkButton } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -84,6 +85,8 @@ export function NewTicket() {
           defaultValue={values.description}
           error={fieldErrors.description}
         />
+
+        <FilePicker variant="dropzone" />
 
         <div className="flex justify-end gap-2">
           <LinkButton to="/portal" variant="ghost">

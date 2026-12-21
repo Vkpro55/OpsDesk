@@ -1,5 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { AttachmentList } from '../components/AttachmentList'
+import { FilePicker } from '../components/FilePicker'
 import { LiveBadge } from '../components/LiveBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
@@ -144,6 +146,7 @@ export function TicketDetail() {
                     )}
                   </div>
                   <p className="text-sm whitespace-pre-wrap">{row.body}</p>
+                  <AttachmentList ticketId={ticket.id} attachments={row.attachments} />
                 </div>
               </li>
             ),
@@ -310,6 +313,7 @@ function Composer({ requester, reply, action, pending, onTyping, staff }: Compos
         className="resize-none bg-transparent px-4 py-3 text-base"
       />
       <div className="flex items-center gap-2 border-t border-border px-3 py-2">
+        <FilePicker variant="button" />
         <span className={cn('flex-1 text-xs', note ? 'font-medium text-warn-fg' : 'text-fg-subtle')}>
           {note ? 'Internal note · hidden from customer' : `${capitalize(requester)} will see this reply`}
         </span>

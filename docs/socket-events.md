@@ -44,6 +44,7 @@ C→S = client to server, S→C = server to client. The shapes in the Payload co
 | `presence:updated` | S→C | `{ userId, status: 'online' \| 'away' \| 'offline' }` | `org:<orgId>:staff`, plus `ticket:<id>` of each open ticket assigned to that user (for its customer) | – |
 | `viewers:updated` | S→C | `{ ticketId, viewers: [{ userId, name }] }` | `ticket:<id>:agents`, when a staff socket joins or leaves the ticket. Includes the receiver | – |
 | `notification:created` | S→C | `{ notification }` | `user:<userId>`: every tab of that user | – |
+| `attachment:updated` | S→C | `{ ticketId, messageId, attachmentId, status: 'ready' \| 'rejected' }` (`messageId` null for files sent with the description) | `ticket:<id>:agents` for files on internal notes, else `ticket:<id>`. Sent by the worker. No `seq`: it is not a ticket event and isn't replayed; a client that missed it sees the status on its next REST load | – |
 
 **Acks.** Every client→server event except `presence:away` and `presence:active` answers through an acknowledgement callback: `{ ok: true, ... }` or `{ error: { code, message } }`. Codes are as in REST: `VALIDATION_ERROR` (bad payload), `TICKET_NOT_FOUND`, `NOT_IN_TICKET`, `INTERNAL_ERROR`. Sending without a callback is allowed; the answer is dropped.
 

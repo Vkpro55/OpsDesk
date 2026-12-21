@@ -4,6 +4,7 @@ import { TicketEvent } from '../models/ticketEvent.js';
 import { User } from '../models/user.js';
 import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
+import { queueAttachmentChecks, toAttachmentDTO, type Upload } from './attachments.js';
 import type { Viewer } from './ticketPolicy.js';
 import { canTransition, type TicketStatus } from './ticketStateMachine.js';
 import {
@@ -32,13 +33,7 @@ const toMessageDTO = (m: MessageDoc) => ({
   body: m.body,
   visibility: m.visibility,
   mentions: m.mentions.map(String),
-  attachments: m.attachments.map((a) => ({
-    id: String(a._id),
-    name: a.name,
-    contentType: a.contentType,
-    size: a.size,
-    status: a.status,
-  })),
+  attachments: m.attachments.map(toAttachmentDTO),
   createdAt: m.createdAt,
 });
 
@@ -120,13 +115,13 @@ async function assertStaffMentions(orgId: string, mentions: string[]) {
     );
 }
 
-export async function postMessage(ticketId: string, input: NewMessage) {
+export async function postMessage(ticketId: string, input: NewMessage, uploads: Upload[] = []) {
   const me = viewer();
   if (input.visibility === 'internal' && me.role === 'customer')
     throw new AppError('FORBIDDEN', 403, "Customers can't post internal notes.");
   await assertStaffMentions(me.orgId, input.mentions);
 
-  return withTransaction(async () => {
+  const result = await withTransaction(async () => {
     const ticket = await findVisibleTicket(ticketId, me);
     const from = ticket.status as TicketStatus;
     if (from === 'closed')
@@ -140,6 +135,7 @@ export async function postMessage(ticketId: string, input: NewMessage) {
       ...input,
       ticketId: ticket._id,
       authorId: me.userId,
+      attachments: uploads,
     });
     const dto = toMessageDTO(message);
     const changes: Change[] = [
@@ -164,4 +160,10 @@ export async function postMessage(ticketId: string, input: NewMessage) {
       ticket: toTicketDTO(updated, me, await namesFor([updated])),
     };
   });
+  await queueAttachmentChecks(
+    result.ticket.id,
+    result.message.id,
+    result.message.attachments.map((a) => a.id),
+  );
+  return result;
 }

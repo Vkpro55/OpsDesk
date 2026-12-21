@@ -31,6 +31,13 @@ export function messageTime(iso: string, now = new Date()) {
   return date.toDateString() === now.toDateString() ? clock.format(date) : dateTime(iso)
 }
 
+// "512 B", "182 KB", "2.4 MB"
+export function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 export const initials = (name: string) =>
   name
     .trim()

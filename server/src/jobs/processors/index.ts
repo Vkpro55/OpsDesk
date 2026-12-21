@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Job } from 'bullmq';
+import { checkAttachment } from '../../services/attachments.js';
 import { emailInvite } from '../../services/invites.js';
 import { emailNotification } from '../../services/notifications.js';
 import { deliverWebhook } from '../../services/webhooks.js';
@@ -22,6 +23,10 @@ const devSleep: Processor = async (job) => {
 };
 
 export const processors: Processors = {
+  'attachment-processing': {
+    check: (job) =>
+      checkAttachment(job.data as unknown as { ticketId: string; messageId: string | null; attachmentId: string }),
+  },
   'email-notifications': {
     invite: (job) => emailInvite(job.data.inviteId as string),
     notification: (job) => emailNotification(job.data.notificationId as string),

@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { attachmentSchema } from './message.js';
 import { PRIORITIES } from './organization.js';
 import { tenantPlugin } from './plugins/tenant.js';
 
@@ -52,6 +53,8 @@ const ticketSchema = new Schema(
     mergedInto: { type: Schema.Types.ObjectId, ref: 'Ticket', default: null },
     links: [{ type: Schema.Types.ObjectId, ref: 'Ticket' }],
     lastActivityAt: { type: Date, default: Date.now },
+    // Files sent with the description (replies keep theirs on the message).
+    attachments: [attachmentSchema],
   },
   { timestamps: true },
 );

@@ -5,11 +5,13 @@ import { ApiError, get, patch, post } from '../../lib/api'
 import { toFormErrors } from '../../lib/formErrors'
 import { useSession } from '../auth/session'
 import {
+  applyAttachmentUpdate,
   applyLiveEvent,
   applyReplay,
   candidatesUrl,
   matchesTab,
   upsertQueueRow,
+  type AttachmentUpdate,
   type JoinAck,
   type LiveEvent,
   createTicket,
@@ -211,6 +213,11 @@ export function useTicket(id: string) {
         setTimeout(() => setMissed(0), 6000)
       }
     },
+  })
+
+  useSocketEvent<AttachmentUpdate>('attachment:updated', (update) => {
+    const cur = ready()
+    if (cur && update.ticketId === id) show({ status: 'ready', ...applyAttachmentUpdate(cur, update) })
   })
 
   const [reply, replyAction, replying] = useActionState(async (_prev: ReplyState, form: FormData) => {

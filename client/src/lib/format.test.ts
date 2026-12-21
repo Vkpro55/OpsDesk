@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { initials, relativeDays, timeAgo } from './format'
+import { fileSize, initials, relativeDays, timeAgo } from './format'
 
 it('timeAgo: minutes, then hours, then days', () => {
   const now = Date.parse('2026-12-01T12:00:00Z')
@@ -21,4 +21,10 @@ it('initials: first letters of the first two words', () => {
   expect(initials('  priya  ')).toBe('P')
   expect(initials('Anna Maria van Dijk')).toBe('AM')
   expect(initials('')).toBe('')
+})
+
+it('fileSize: bytes, whole KB, one-decimal MB', () => {
+  expect(fileSize(512)).toBe('512 B')
+  expect(fileSize(186_368)).toBe('182 KB')
+  expect(fileSize(2.4 * 1024 * 1024)).toBe('2.4 MB')
 })

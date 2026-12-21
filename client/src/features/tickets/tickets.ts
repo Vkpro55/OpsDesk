@@ -1,10 +1,19 @@
-import { post } from '../../lib/api'
+import { getBlob, postForm } from '../../lib/api'
 import { toFormErrors, type FormErrors } from '../../lib/formErrors'
 import { capitalize } from '../../lib/format'
 
 export const STATUSES = ['open', 'in_progress', 'waiting_on_customer', 'resolved', 'closed'] as const
 export type Status = (typeof STATUSES)[number]
 export type Priority = 'urgent' | 'high' | 'medium' | 'low'
+
+// Files are checked by a job after upload: only 'ready' ones can be downloaded.
+export interface Attachment {
+  id: string
+  name: string
+  contentType: string
+  size: number
+  status: 'processing' | 'ready' | 'rejected'
+}
 
 export interface Ticket {
   id: string
@@ -27,6 +36,8 @@ export interface Ticket {
   related?: { mergedInto: TicketRef | null; links: TicketRef[] }
   seq: number
   lastActivityAt: string
+  // Sent with the description.
+  attachments: Attachment[]
   createdAt: string
   updatedAt: string
 }
@@ -52,6 +63,7 @@ export type ThreadItem =
       authorName: string | null
       body: string
       visibility: 'public' | 'internal'
+      attachments: Attachment[]
       createdAt: string
     }
   | {
@@ -134,6 +146,25 @@ const REFETCH_EVENTS = ['ticket.merged', 'ticket.merged_in', 'ticket.linked']
 
 type Live = { ticket: Ticket; items: ThreadItem[] }
 
+// attachment:updated: the check job finished. No seq: it changes no ticket state.
+export interface AttachmentUpdate {
+  ticketId: string
+  messageId: string | null
+  attachmentId: string
+  status: Attachment['status']
+}
+
+const setStatus = (list: Attachment[], u: AttachmentUpdate) =>
+  list.map((a) => (a.id === u.attachmentId ? { ...a, status: u.status } : a))
+
+export function applyAttachmentUpdate({ ticket, items }: Live, u: AttachmentUpdate): Live {
+  if (!u.messageId) return { ticket: { ...ticket, attachments: setStatus(ticket.attachments, u) }, items }
+  return {
+    ticket,
+    items: items.map((i) => (i.kind === 'message' && i.id === u.messageId ? { ...i, attachments: setStatus(i.attachments, u) } : i)),
+  }
+}
+
 const needsRefetch = (e: LiveEvent) => e.item?.kind === 'event' && REFETCH_EVENTS.includes(e.item.type)
 
 // One change can write several events, each carrying the final ticket: keep
@@ -209,13 +240,21 @@ export function rankCandidates(ticket: Ticket, items: Ticket[], search: string, 
 }
 
 export type ThreadRow =
-  | { kind: 'message'; id: string; mine: boolean; name: string; at: string; body: string }
+  | { kind: 'message'; id: string; mine: boolean; name: string; at: string; body: string; attachments: Attachment[] }
   | { kind: 'activity'; id: string; text: string; at: string }
 
 // What a customer sees: their description first, then messages and status changes, oldest first.
 export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string): ThreadRow[] {
   const rows: ThreadRow[] = [
-    { kind: 'message', id: 'description', mine: true, name: 'You', at: ticket.createdAt, body: ticket.description },
+    {
+      kind: 'message',
+      id: 'description',
+      mine: true,
+      name: 'You',
+      at: ticket.createdAt,
+      body: ticket.description,
+      attachments: ticket.attachments,
+    },
   ]
   for (const item of items) {
     if (item.kind === 'message') {
@@ -227,6 +266,7 @@ export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string
         name: mine ? 'You' : (item.authorName ?? 'Support'),
         at: item.createdAt,
         body: item.body,
+        attachments: item.attachments,
       })
     } else if (item.type === 'status.changed') {
       const to = item.payload.to as Status
@@ -237,7 +277,16 @@ export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string
 }
 
 export type StaffRow =
-  | { kind: 'message'; id: string; name: string; meta: string; note: boolean; at: string; body: string }
+  | {
+      kind: 'message'
+      id: string
+      name: string
+      meta: string
+      note: boolean
+      at: string
+      body: string
+      attachments: Attachment[]
+    }
   | { kind: 'activity'; id: string; text: string; at: string }
 
 // What staff see: everything, notes marked, status changes with who made them.
@@ -252,6 +301,7 @@ export function staffThread(ticket: Ticket, items: ThreadItem[]): StaffRow[] {
       note: false,
       at: ticket.createdAt,
       body: ticket.description,
+      attachments: ticket.attachments,
     },
   ]
   for (const item of items) {
@@ -265,6 +315,7 @@ export function staffThread(ticket: Ticket, items: ThreadItem[]): StaffRow[] {
         note,
         at: item.createdAt,
         body: item.body,
+        attachments: item.attachments,
       })
     } else if (item.type === 'status.changed') {
       const { from, to } = item.payload as { from: Status; to: Status }
@@ -317,6 +368,39 @@ function assignmentText(actorName: string | null, payload: Record<string, unknow
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? '')
 
+export const MAX_FILES = 5
+export const MAX_FILE_BYTES = 10 * 1024 * 1024
+export const FILE_ACCEPT = '.png,.jpg,.jpeg,.pdf,.txt'
+
+// The same rules the server checks: why these files can't be sent, if they can't.
+export function fileProblem(files: { name: string; size: number }[]) {
+  if (files.length > MAX_FILES) return `Attach up to ${MAX_FILES} files.`
+  const wrong = files.find((f) => !/\.(png|jpe?g|pdf|txt)$/i.test(f.name))
+  if (wrong) return `${wrong.name}: attach PNG, JPG, PDF or TXT files only.`
+  const big = files.find((f) => f.size > MAX_FILE_BYTES)
+  if (big) return `${big.name} is over 10 MB.`
+}
+
+// The chosen files from a form's "files" input (an empty input gives a nameless File).
+const chosenFiles = (form: FormData) =>
+  form.getAll('files').filter((f): f is File => f instanceof File && f.name !== '')
+
+const multipart = (fields: Record<string, string | string[]>, files: File[]) => {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(fields)) for (const v of [value].flat()) body.append(key, v)
+  for (const f of files) body.append('files', f)
+  return body
+}
+
+// Fetched with the access token (a plain link wouldn't send it), then saved.
+export async function downloadAttachment(ticketId: string, attachment: Attachment) {
+  const blob = await getBlob(`/tickets/${ticketId}/attachments/${attachment.id}`)
+  const url = URL.createObjectURL(blob)
+  const link = Object.assign(document.createElement('a'), { href: url, download: attachment.name })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export interface NewTicketState extends FormErrors {
   values: Record<string, string>
   createdId?: string
@@ -332,7 +416,7 @@ export async function createTicket(form: FormData): Promise<NewTicketState> {
     description: text(form, 'description'),
   }
   try {
-    const ticket = await post<Ticket>('/tickets', values)
+    const ticket = await postForm<Ticket>('/tickets', multipart(values, chosenFiles(form)))
     return { fieldErrors: {}, values, createdId: ticket.id }
   } catch (err) {
     return { ...toFormErrors(err), values }
@@ -351,7 +435,7 @@ export async function sendReply(ticketId: string, form: FormData): Promise<Reply
   const visibility = text(form, 'visibility') || 'public'
   const mentions = form.getAll('mentions').map(String)
   try {
-    await post(`/tickets/${ticketId}/messages`, { body, visibility, ...(mentions.length > 0 && { mentions }) })
+    await postForm(`/tickets/${ticketId}/messages`, multipart({ body, visibility, mentions }, chosenFiles(form)))
     return { fieldErrors: {} }
   } catch (err) {
     return { ...toFormErrors(err), body }

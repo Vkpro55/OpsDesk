@@ -49,16 +49,22 @@ export const patch = <T>(path: string, body: unknown) => request<T>(path, json('
 
 export const del = (path: string) => request<null>(path, { method: 'DELETE' })
 
-async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+// Multipart: the browser sets the Content-Type with its boundary.
+export const postForm = <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form })
+
+export const getBlob = (path: string) => request<Blob>(path, {}, false, 'blob')
+
+async function request<T>(path: string, init: RequestInit = {}, retried = false, as: 'json' | 'blob' = 'json'): Promise<T> {
   const headers = new Headers(init.headers)
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   const res = await fetch(`/api/v1${path}`, { ...init, headers })
 
   if (res.status === 401 && accessToken && !retried && !path.startsWith('/auth/')) {
     await refreshAccessToken()
-    return request<T>(path, init, true)
+    return request<T>(path, init, true, as)
   }
 
+  if (res.ok && as === 'blob') return (await res.blob()) as T
   const data = res.status === 204 ? null : await res.json().catch(() => null)
   if (!res.ok) {
     throw new ApiError(

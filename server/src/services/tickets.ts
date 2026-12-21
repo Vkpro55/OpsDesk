@@ -16,6 +16,7 @@ import { emitTicketEvents } from '../sockets/emit.js';
 import { track } from '../sockets/index.js';
 import { onCommit, withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
+import { queueAttachmentChecks, toAttachmentDTO, type Upload } from './attachments.js';
 import { notifyTicketEvents } from './notifications.js';
 import { enqueueWebhooksSafely } from './webhooks.js';
 import { onlineUserIds } from './presence.js';
@@ -76,6 +77,7 @@ export const toTicketDTO = (
   allowedMoves: allowedMoves(t.status as TicketStatus, v.role),
   seq: t.seq,
   lastActivityAt: t.lastActivityAt,
+  attachments: t.attachments.map(toAttachmentDTO),
   createdAt: t.createdAt,
   updatedAt: t.updatedAt,
   ...(v.role !== 'customer' && { sla: t.sla ?? null }),
@@ -181,7 +183,7 @@ function assertCategory(categories: string[], category: string) {
     });
 }
 
-export async function createTicket({ requesterId, ...input }: NewTicket) {
+export async function createTicket({ requesterId, ...input }: NewTicket, uploads: Upload[] = []) {
   const me = viewer();
   const org = await Organization.findById(me.orgId).select(
     'settings.categories settings.autoAssignMode',
@@ -202,6 +204,7 @@ export async function createTicket({ requesterId, ...input }: NewTicket) {
       number: FIRST_TICKET_NUMBER - 1 + counter!.value,
       requesterId: requester,
       assigneeId,
+      attachments: uploads,
       status: 'open',
       seq: assigneeId ? 2 : 1,
     });
@@ -228,6 +231,7 @@ export async function createTicket({ requesterId, ...input }: NewTicket) {
     publishAfterCommit(ticket, written);
     return ticket;
   });
+  await queueAttachmentChecks(ticket.id, null, ticket.attachments.map((a) => String(a._id)));
   return toTicketDTO(ticket, me, await namesFor([ticket]));
 }
 
