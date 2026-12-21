@@ -1,7 +1,7 @@
 import { type EventDoc, toEventDTO } from '../services/messages.js';
 import { namesFor, type TicketDoc, toTicketDTO } from '../services/tickets.js';
 import { logger } from '../utils/logger.js';
-import { io } from './index.js';
+import { socketServer } from '../jobs/emitter.js';
 import { agentsRoom, staffRoom, ticketRoom } from './rooms.js';
 
 // toTicketDTO only varies by customer vs staff, so two views cover every socket.
@@ -59,6 +59,8 @@ export async function ticketMessages(ticket: TicketDoc, events: EventDoc[]) {
 // both ticket rooms, so the customer view goes to the ticket room minus the
 // agents room: each socket gets every event once, in order.
 export async function emitTicketEvents(ticket: TicketDoc, events: EventDoc[]) {
+  // The worker (autoclose) changes tickets too: it sends through the Redis emitter.
+  const io = socketServer();
   if (!io) return;
   try {
     const ticketId = ticket.id as string;

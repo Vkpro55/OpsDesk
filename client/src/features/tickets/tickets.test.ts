@@ -341,3 +341,18 @@ it('applyAttachmentUpdate: the check result lands on the description or on its m
   const message = onMessage.items[0] as Extract<ThreadItem, { kind: 'message' }>
   expect(message.attachments.map((a) => a.status)).toEqual(['processing', 'rejected'])
 })
+
+it('an autoclose shows why, with no actor, to staff and customers', () => {
+  const ticket = { description: 'x', createdAt: '2026-12-01T09:00:00Z', requesterId: 'c', attachments: [] } as unknown as Ticket
+  const closed: ThreadItem = {
+    kind: 'event',
+    id: 'e1',
+    type: 'status.changed',
+    payload: { from: 'waiting_on_customer', to: 'closed', auto: 'stale' },
+    actorName: null,
+    createdAt: '2026-12-09T02:00:00Z',
+  }
+  expect(staffThread(ticket, [closed]).at(-1)).toMatchObject({ text: 'Closed automatically after 7 days without a reply' })
+  const resolved = { ...closed, payload: { from: 'resolved', to: 'closed', auto: 'stale' } }
+  expect(customerThread(ticket, [resolved], 'c').at(-1)).toMatchObject({ text: 'Closed automatically 3 days after it was resolved' })
+})

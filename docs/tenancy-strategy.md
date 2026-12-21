@@ -29,5 +29,8 @@ Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`, `Notif
 ## Running as an org without a request: `runAs`
 `runAs({ orgId }, fn)` (`middleware/requestContext.ts`) runs `fn` with that org in the context, so the plugin scopes it. Used by invite accept; background jobs will use it with the `orgId` from the job payload.
 
+## Scheduled jobs (no org of their own)
+The scheduled jobs (autoclose, digest) carry no orgId. They read the list of orgs (`Organization` has no plugin) and do each org's work inside `runAs({ orgId })` (`forEachOrg` in `services/scheduled.ts`), so every ticket query is still scoped by the plugin. No `skipTenant` is needed. Each digest email job carries that org's orgId.
+
 ## Tests
 Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`, `ticketModels.test.ts`, `tickets.test.ts`.

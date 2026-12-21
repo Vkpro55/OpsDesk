@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 import { flushDeadLetters } from './jobs/deadLetters.js';
+import { useWorkerEmitter } from './jobs/emitter.js';
 import { processors } from './jobs/processors/index.js';
 import { closeQueues } from './jobs/queues.js';
+import { registerSchedules, SCHEDULES } from './jobs/schedules.js';
 import { startWorkers } from './jobs/workers.js';
 import { connectDB } from './utils/db.js';
 import { logger } from './utils/logger.js';
@@ -10,8 +12,10 @@ import redis from './utils/redis.js';
 // Separate process from the API (ADR-005): it runs job processors and has no
 // HTTP server, so heavy jobs never slow requests and both scale on their own.
 await connectDB();
+useWorkerEmitter();
 const workers = startWorkers(processors);
-logger.info({ queues: workers.map((w) => w.name) }, 'worker started');
+await registerSchedules();
+logger.info({ queues: workers.map((w) => w.name), schedules: SCHEDULES.map((s) => s.id) }, 'worker started');
 
 let stopping = false;
 

@@ -4,6 +4,12 @@ import { checkAttachment } from '../../services/attachments.js';
 import { emailInvite } from '../../services/invites.js';
 import { emailNotification } from '../../services/notifications.js';
 import { generateTicketCsv } from '../../services/reports.js';
+import {
+  autoCloseStaleTickets,
+  emailDigest,
+  queueDailyDigests,
+  removeOldReportFiles,
+} from '../../services/scheduled.js';
 import { deliverWebhook } from '../../services/webhooks.js';
 import { logger } from '../../utils/logger.js';
 import type { JobContext, QueueName } from '../queues.js';
@@ -24,6 +30,12 @@ const devSleep: Processor = async (job) => {
 };
 
 export const processors: Processors = {
+  // Made by the schedulers in jobs/schedules.ts.
+  scheduled: {
+    autoclose: () => autoCloseStaleTickets(),
+    digest: () => queueDailyDigests(),
+    'report-cleanup': () => removeOldReportFiles(),
+  },
   'attachment-processing': {
     check: (job) =>
       checkAttachment(job.data as unknown as { ticketId: string; messageId: string | null; attachmentId: string }),
@@ -31,6 +43,7 @@ export const processors: Processors = {
   'email-notifications': {
     invite: (job) => emailInvite(job.data.inviteId as string),
     notification: (job) => emailNotification(job.data.notificationId as string),
+    digest: (job) => emailDigest(job.data as unknown as Parameters<typeof emailDigest>[0]),
   },
   // The job id (webhook_<eventId>) is the delivery id: the same on every retry,
   // so a receiver can drop repeats.

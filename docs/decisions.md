@@ -109,3 +109,9 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Decision: files are saved under `UPLOAD_DIR` (default `uploads/`) with random names; `multer` reads multipart on the existing create-ticket and post-message routes. A job checks magic bytes and marks each file ready or rejected. Downloads go through the API (`canViewTicket`).
 - Alternatives: S3 with presigned uploads (two AWS SDK deps, bucket/IAM/CORS setup); raw-body uploads, one file per request (no dep).
 - Consequences: the API and the worker must share `UPLOAD_DIR`; in a container it needs a mounted volume or files are lost on redeploy. Owner handles that in deployment.
+
+## ADR-022: Stale tickets close automatically
+- Date: 2026-12-21 · Status: Accepted (ticket 6.6)
+- Decision: daily at 02:00 UTC, a ticket `waiting_on_customer` with no activity for 7 days, or `resolved` with no activity for 3 days, moves to `closed` through the state machine (event with `auto: 'stale'`, no actor). "Activity" is `lastActivityAt`: any change, reply or note restarts the wait.
+- Alternatives: a separate `resolvedAt` (a note on a resolved ticket wouldn't delay the close); per-org local time (one scheduler per timezone).
+- Consequences: the customer's 3-day Reopen window is the same rule. Digest (weekdays 08:30) and report-file cleanup (03:00) also run in UTC.

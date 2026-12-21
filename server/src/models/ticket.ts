@@ -65,5 +65,7 @@ ticketSchema.index({ orgId: 1, assigneeId: 1, status: 1, updatedAt: -1 });
 ticketSchema.index({ orgId: 1, requesterId: 1, updatedAt: -1, _id: -1 });
 ticketSchema.index({ orgId: 1, updatedAt: -1, _id: -1 });
 ticketSchema.index({ orgId: 1, number: 1 }, { unique: true });
+// Scheduled autoclose: stale tickets of one status, oldest activity first.
+ticketSchema.index({ orgId: 1, status: 1, lastActivityAt: 1 });
 
 export const Ticket = model('Ticket', ticketSchema);

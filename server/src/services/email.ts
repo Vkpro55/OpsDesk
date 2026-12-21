@@ -21,6 +21,14 @@ export const templates = {
       'Accept the invite',
     ),
   }),
+  digest: (d: { name: string; open: number; atRisk: number; breached: number; link: string }) => ({
+    subject: `Your tickets today: ${d.open} open${d.breached ? `, ${d.breached} breached` : ''}`,
+    ...page(
+      [`Good morning ${d.name}.`, `Open: ${d.open} · SLA at risk: ${d.atRisk} · Breached: ${d.breached}`],
+      d.link,
+      'Open my tickets',
+    ),
+  }),
   notification: (d: { title: string; ticketLine: string; link: string }) => ({
     subject: d.title,
     ...page([d.title, d.ticketLine], d.link, 'Open the ticket'),

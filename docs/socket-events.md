@@ -62,7 +62,7 @@ C→S = client to server, S→C = server to client. The shapes in the Payload co
 | `type` | `payload` | Customers get it |
 |---|---|---|
 | `ticket.created` | `{ number, subject }` | yes |
-| `status.changed` | `{ from, to }` | yes |
+| `status.changed` | `{ from, to, auto? }`. `auto: 'stale'` = closed by the scheduled autoclose (no actor; sent by the worker through the Redis emitter) | yes |
 | `assignment.changed` | `{ from, to, toName, auto? }` (user ids; `auto` is the auto-assign mode) | yes |
 | `priority.changed`, `category.changed` | `{ from, to }` | yes |
 | `ticket.merged` | `{ into, intoNumber }` (this ticket was merged away and closed) | yes |

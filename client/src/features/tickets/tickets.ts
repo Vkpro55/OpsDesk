@@ -270,12 +270,17 @@ export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string
         attachments: item.attachments,
       })
     } else if (item.type === 'status.changed') {
-      const to = item.payload.to as Status
-      rows.push({ kind: 'activity', id: item.id, text: `Status changed to ${statusLabel(to, 'customer')}`, at: item.createdAt })
+      const { from, to, auto } = item.payload as { from: Status; to: Status; auto?: string }
+      const text = auto ? autoCloseText(from) : `Status changed to ${statusLabel(to, 'customer')}`
+      rows.push({ kind: 'activity', id: item.id, text, at: item.createdAt })
     }
   }
   return rows
 }
+
+// The scheduled autoclose (server ADR-022) has no actor: say why instead.
+export const autoCloseText = (from: Status) =>
+  from === 'resolved' ? 'Closed automatically 3 days after it was resolved' : 'Closed automatically after 7 days without a reply'
 
 export type StaffRow =
   | {
@@ -319,11 +324,13 @@ export function staffThread(ticket: Ticket, items: ThreadItem[]): StaffRow[] {
         attachments: item.attachments,
       })
     } else if (item.type === 'status.changed') {
-      const { from, to } = item.payload as { from: Status; to: Status }
+      const { from, to, auto } = item.payload as { from: Status; to: Status; auto?: string }
       rows.push({
         kind: 'activity',
         id: item.id,
-        text: `${item.actorName ?? 'Someone'} changed status ${statusLabel(from, 'staff')} → ${statusLabel(to, 'staff')}`,
+        text: auto
+          ? autoCloseText(from)
+          : `${item.actorName ?? 'Someone'} changed status ${statusLabel(from, 'staff')} → ${statusLabel(to, 'staff')}`,
         at: item.createdAt,
       })
     } else if (item.type === 'assignment.changed') {

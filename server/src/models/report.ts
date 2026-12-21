@@ -23,8 +23,8 @@ const reportSchema = new Schema(
 );
 
 reportSchema.plugin(tenantPlugin);
-// Downloads work for 7 days. ponytail: the CSV file outlives its record; a
-// daily sweep of old files under uploads/reports would remove it (6.6).
+// Downloads work for 7 days. The CSV file is removed by the daily
+// report-file-cleanup job (services/scheduled.ts).
 reportSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
 
 export const Report = model('Report', reportSchema);

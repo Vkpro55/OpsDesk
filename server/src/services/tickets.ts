@@ -24,6 +24,7 @@ import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
   allowedMoves,
   assertTransition,
+  canTransition,
   type TicketStatus,
 } from './ticketStateMachine.js';
 
@@ -283,9 +284,10 @@ export interface Change {
 // write-conflicts and retries. Every status and assignee change goes through
 // here, so this is also the one place that keeps openTicketCount right and
 // that sends the change to sockets (after commit).
+// `me.userId` null = the system (a scheduled job): events get no actor.
 export async function recordChanges(
   ticket: TicketDoc,
-  me: Viewer & { orgId: string },
+  me: { orgId: string; userId: string | null },
   changes: Change[],
   $set: {
     status?: TicketStatus;
@@ -309,7 +311,7 @@ export async function recordChanges(
       ...c,
       ticketId: ticket._id,
       seq: first + i,
-      actorId: new Types.ObjectId(me.userId),
+      actorId: me.userId ? new Types.ObjectId(me.userId) : null,
     })),
   );
   publishAfterCommit(updated!, written);
@@ -330,6 +332,25 @@ export async function changeStatus(id: string, to: TicketStatus) {
     );
   });
   return toTicketDTO(ticket, me, await namesFor([ticket]));
+}
+
+// Scheduled autoclose (6.6, ADR-022), in the ticket's org context. Closes
+// through the state machine as the system, and only if the ticket is still
+// in `from` and idle since `idleBefore` (a reply may have arrived meanwhile).
+export async function autoCloseTicket(id: string, from: TicketStatus, idleBefore: Date) {
+  const orgId = getContext()!.orgId!;
+  return withTransaction(async () => {
+    const ticket = await Ticket.findById(id);
+    if (!ticket || ticket.status !== from || ticket.lastActivityAt >= idleBefore) return false;
+    if (!canTransition(from, 'closed')) return false;
+    await recordChanges(
+      ticket,
+      { orgId, userId: null },
+      [{ type: 'status.changed', payload: { from, to: 'closed', auto: 'stale' }, visibility: 'public' }],
+      { status: 'closed' },
+    );
+    return true;
+  });
 }
 
 // Agents may only take an unassigned ticket or let go of their own;
