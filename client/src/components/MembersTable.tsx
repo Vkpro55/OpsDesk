@@ -1,6 +1,8 @@
 import { outranks, type Role } from '../features/auth/session'
 import { rolesBelow, type Member, type PendingInvite } from '../features/members/members'
+import type { Presence } from '../features/presence/presence'
 import { cn } from '../lib/cn'
+import { PresenceDot } from './PresenceDot'
 import { capitalize, relativeDays } from '../lib/format'
 import { Button } from './ui/Button'
 import { Select } from './ui/Select'
@@ -9,6 +11,7 @@ interface Props {
   members: Member[]
   invites: PendingInvite[]
   myRole: Role
+  presenceOf: (userId: string) => Presence
   busy: boolean
   onRoleChange: (id: string, role: Role) => void
   onRemove: (member: Member) => void
@@ -26,7 +29,7 @@ function Person({ name, detail }: { name: string; detail: string }) {
   )
 }
 
-export function MembersTable({ members, invites, myRole, busy, onRoleChange, onRemove, onResend }: Props) {
+export function MembersTable({ members, invites, myRole, presenceOf, busy, onRoleChange, onRemove, onResend }: Props) {
   const grantable = rolesBelow(myRole)
 
   return (
@@ -66,8 +69,9 @@ export function MembersTable({ members, invites, myRole, busy, onRoleChange, onR
                     ))}
                   </Select>
                 </td>
-                {/* Online / Away / Offline needs presence (M5). */}
-                <td className={cn(cell, 'text-fg-muted')}>{m.status === 'active' ? '' : capitalize(m.status)}</td>
+                <td className={cn(cell, 'text-fg-muted')}>
+                  {m.status === 'active' ? <PresenceDot status={presenceOf(m.userId)} /> : capitalize(m.status)}
+                </td>
                 <td className={cn(cell, 'text-fg-muted')}>{m.openTicketCount}</td>
                 <td className={cn(cell, 'text-right')}>
                   {manageable && (

@@ -58,6 +58,21 @@ export function useOnReconnect(fn: () => void) {
   useEffect(() => onReconnect(getSocket(), (reconnected) => reconnected && latest.current()), [latest])
 }
 
+// Every connect, including the first one if the socket wasn't up at mount.
+export function useOnConnect(fn: () => void) {
+  const latest = useLatest(fn)
+  useEffect(() => onReconnect(getSocket(), () => latest.current()), [latest])
+}
+
+export const emit = (event: string, payload?: unknown) => getSocket().emit(event, payload)
+
+// Client → server events answer through an ack: { ok: true, ... } or { error }.
+// Rejects after 10s (or when offline long enough); callers retry on connect.
+export const request = <T>(event: string, payload: unknown = {}) =>
+  getSocket().timeout(10_000).emitWithAck(event, payload) as Promise<T>
+
+export const isConnected = () => getSocket().connected
+
 const TICKET_EVENTS = ['message:created', 'note:created', 'ticket:updated']
 
 interface ChannelHandlers<E, A> {

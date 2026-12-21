@@ -4,8 +4,11 @@ import { LiveBadge } from '../components/LiveBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button, LinkButton } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
+import { PresenceDot } from '../components/PresenceDot'
 import { useSession } from '../features/auth/session'
-import { customerThread, priorityLabel } from '../features/tickets/tickets'
+import { typingText } from '../features/presence/presence'
+import { usePresence, useTyping } from '../features/presence/usePresence'
+import { customerThread, PORTAL_TABS, priorityLabel } from '../features/tickets/tickets'
 import { useTicket } from '../features/tickets/useTickets'
 import { capitalize, messageTime, shortDate } from '../lib/format'
 import { cn } from '../lib/cn'
@@ -15,6 +18,12 @@ export function CustomerTicket() {
   const meId = useSession().session!.user.id
   const { state, missed, reply, replyAction, replying, move, busy, actionError } = useTicket(id!)
   const replyId = useId()
+  const { typers, notify } = useTyping(id!, meId)
+  const ticket = state.status === 'ready' ? state.ticket : null
+  const handler = ticket && PORTAL_TABS.open.some((s) => s === ticket.status) && ticket.assigneeId ? ticket : null
+  // Refetch when the assignee changes: a customer only gets presence for their own agents.
+  const presenceOf = usePresence(handler?.assigneeId)
+  const typing = typingText(typers, 'public')
 
   return (
     <main className="mx-auto flex w-full max-w-190 flex-col gap-6 px-4 py-8">
@@ -44,6 +53,12 @@ export function CustomerTicket() {
               </span>
               <LiveBadge missed={missed} />
             </div>
+            {handler && (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+                {handler.assigneeName ?? 'An agent'} is handling your ticket
+                <PresenceDot status={presenceOf(handler.assigneeId)} />
+              </p>
+            )}
           </header>
 
           {state.ticket.related?.mergedInto && (
@@ -87,26 +102,32 @@ export function CustomerTicket() {
               This ticket is closed. Still need help? <Link to="/portal/new">Open a new ticket</Link>.
             </p>
           ) : (
-            <form action={replyAction} className="flex flex-col rounded-lg border border-border-input bg-surface">
-              <label htmlFor={replyId} className="px-4 pt-3 text-label font-medium">
-                Reply
-              </label>
-              <textarea
-                id={replyId}
-                name="body"
-                required
-                rows={3}
-                maxLength={10_000}
-                placeholder="Write your reply…"
-                defaultValue={reply.body}
-                className="resize-none px-4 py-2 text-base"
-              />
-              <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
-                <Button type="submit" disabled={replying}>
-                  {replying ? 'Sending…' : 'Send reply'}
-                </Button>
-              </div>
-            </form>
+            <>
+              <p aria-live="polite" className="-mb-4 text-xs text-fg-subtle empty:hidden">
+                {typing}
+              </p>
+              <form action={replyAction} className="flex flex-col rounded-lg border border-border-input bg-surface">
+                <label htmlFor={replyId} className="px-4 pt-3 text-label font-medium">
+                  Reply
+                </label>
+                <textarea
+                  id={replyId}
+                  name="body"
+                  required
+                  rows={3}
+                  maxLength={10_000}
+                  placeholder="Write your reply…"
+                  defaultValue={reply.body}
+                  onInput={() => notify('public')}
+                  className="resize-none px-4 py-2 text-base"
+                />
+                <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
+                  <Button type="submit" disabled={replying}>
+                    {replying ? 'Sending…' : 'Send reply'}
+                  </Button>
+                </div>
+              </form>
+            </>
           )}
           <FormError message={reply.formError ?? reply.fieldErrors.body} />
 

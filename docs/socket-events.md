@@ -25,16 +25,19 @@ The client never names a room; it sends a ticket id and the server builds the ro
 
 ## Client → server
 
-All take an acknowledgement callback. It gets `{ ok: true }` or `{ error: { code, message } }` (codes as in REST: `VALIDATION_ERROR`, `TICKET_NOT_FOUND`, `INTERNAL_ERROR`).
+All take an acknowledgement callback. It gets `{ ok: true }` or `{ error: { code, message } }` (codes as in REST: `VALIDATION_ERROR`, `TICKET_NOT_FOUND`, `NOT_IN_TICKET`, `INTERNAL_ERROR`). Presence and typing events may be sent without one.
 
 | Event | Payload | Effect |
 |---|---|---|
 | `ticket:join` | `{ ticketId, lastSeq? }` | Joins `ticket:<id>`, plus `ticket:<id>:agents` for staff. Not visible or not found → `TICKET_NOT_FOUND`, joins nothing. With `lastSeq`, the ack also carries what was missed (see "Resync"). |
 | `ticket:leave` | `{ ticketId }` | Leaves both ticket rooms. |
+| `typing:start` | `{ ticketId, channel: 'public' \| 'internal' }` | Tells the others in the ticket the sender is typing. Only after `ticket:join` (else `NOT_IN_TICKET`). Send at most every 3 s while typing; the indicator hides 5 s after the last one. |
+| `presence:away` / `presence:active` | none | Marks this tab away (idle 5 min or hidden) or back. |
+| `presence:list` | `{}` | Ack `{ ok: true, presence: { [userId]: 'online' \| 'away' } }`. Staff get the whole org; a customer only the assignees of their open tickets. Anyone missing is offline. |
 
 ## Server → client
 
-Sent only after the database transaction commits; a change that rolls back sends nothing. One event per ticket event, carrying that event's `seq` (see "Ordering" below). `item` has the same shape as one entry of `GET /tickets/:id/messages`; `ticket` is the same DTO as `GET /tickets/:id` for that audience (customers never get `sla`).
+Ticket events (the first four) are sent only after the database transaction commits; a change that rolls back sends nothing. One event per ticket event, carrying that event's `seq` (see "Ordering" below). `item` has the same shape as one entry of `GET /tickets/:id/messages`; `ticket` is the same DTO as `GET /tickets/:id` for that audience (customers never get `sla`).
 
 | Event | Room | Payload | When |
 |---|---|---|---|
@@ -42,6 +45,9 @@ Sent only after the database transaction commits; a change that rolls back sends
 | `note:created` | `ticket:<id>:agents` | `{ ticketId, seq, item }` (`item.visibility: 'internal'`) | internal note |
 | `ticket:updated` | staff view to `ticket:<id>:agents`; customer view to the rest of `ticket:<id>` | `{ ticketId, seq, item, ticket }` (`item.kind: 'event'`, with `actorName`) | any other ticket event: status, assignment, priority, category, merge, and (staff only) tags and links |
 | `queue:updated` | `org:<orgId>:staff` | `{ ticketId, seq, ticket }` (staff view) | once after every change to a ticket, including creation |
+| `typing:start` | `ticket:<id>` for `public`, `ticket:<id>:agents` for `internal`; never back to the sender | `{ ticketId, channel, userId, name }` | someone in the ticket sent `typing:start` |
+| `presence:updated` | `org:<orgId>:staff`, plus `ticket:<id>` of each open ticket assigned to that user (for the customers) | `{ userId, status: 'online' \| 'away' \| 'offline' }` | a user's combined status changes |
+| `viewers:updated` | `ticket:<id>:agents` | `{ ticketId, viewers: [{ userId, name }] }` | a staff socket joins or leaves the ticket (customers aren't listed) |
 
 ## Ordering
 
@@ -57,3 +63,9 @@ Rooms don't survive a dropped connection, so on every (re)connect, and on a gap 
 | `{ ok: true, resyncRequired: true }` | more than 200 missed, some already expired (7-day TTL), or `lastSeq` is ahead of the server | refetch the ticket and thread over REST |
 
 Without `lastSeq` the ack is just `{ ok: true }`. Lists (staff queue, My tickets) don't replay: they refetch after a reconnect.
+
+## Presence
+
+Each socket keeps `presence:<orgId>:<userId>:<socketId>` in Redis (value `online` or `away`, 60 s TTL, refreshed every 25 s), so a crashed server's sockets expire on their own. A user is online if any tab is online, away if all are away, offline with none. Changes are announced only when that combined status changes, so a second tab or a reconnect is silent. Auto-assign prefers online agents and falls back to all active agents.
+
+Viewers are a Redis set `viewers:<orgId>:<ticketId>` of `userId:socketId`; entries whose presence key expired are dropped when the set is next announced.

@@ -8,6 +8,9 @@ import { Select } from '../components/ui/Select'
 import { atLeast, useSession } from '../features/auth/session'
 import { Chip } from '../components/ui/Chip'
 import { MergeDialog } from '../components/MergeDialog'
+import { PresenceDot } from '../components/PresenceDot'
+import { typingText, type Typer, type TypingChannel } from '../features/presence/presence'
+import { usePresence, useTyping, useViewers } from '../features/presence/usePresence'
 import {
   PRIORITIES,
   type RelateMode,
@@ -29,6 +32,9 @@ export function TicketDetail() {
   const canReassign = atLeast(session.role, 'manager')
   const staff = useAssignees(canReassign)
   const [dialog, setDialog] = useState<RelateMode | null>(null)
+  const { typers, notify } = useTyping(id!, session.user.id)
+  const viewers = useViewers(id!).filter((v) => v.userId !== session.user.id)
+  const presenceOf = usePresence()
 
   if (state.status === 'loading')
     return (
@@ -80,6 +86,21 @@ export function TicketDetail() {
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={ticket.status} audience="staff" />
             <LiveBadge missed={missed} />
+            {viewers.length > 0 && (
+              <span className="flex items-center gap-1 text-xs text-fg-subtle">
+                Also viewing
+                {viewers.map((v) => (
+                  <span
+                    key={v.userId}
+                    title={v.name}
+                    className="grid size-6 place-items-center rounded-full bg-primary-soft text-overline font-medium text-primary-hover"
+                  >
+                    <span aria-hidden="true">{initials(v.name)}</span>
+                    <span className="sr-only">{v.name}</span>
+                  </span>
+                ))}
+              </span>
+            )}
             {ticket.allowedMoves.length > 0 && (
               <>
                 <span className="flex-1 text-xs text-fg-subtle">Move to</span>
@@ -131,7 +152,16 @@ export function TicketDetail() {
         {ticket.status === 'closed' ? (
           <p className="mx-8 mb-6 text-sm text-fg-muted">This ticket is closed. It takes no more replies or notes.</p>
         ) : (
-          <Composer requester={ticket.requesterName ?? 'the customer'} reply={reply} action={replyAction} pending={replying} />
+          <>
+            <TypingLines typers={typers} />
+            <Composer
+              requester={ticket.requesterName ?? 'the customer'}
+              reply={reply}
+              action={replyAction}
+              pending={replying}
+              onTyping={notify}
+            />
+          </>
         )}
       </section>
 
@@ -143,13 +173,16 @@ export function TicketDetail() {
         edit={edit}
         busy={busy}
         assignee={
-          <Assignee
-            ticket={ticket}
-            meId={session.user.id}
-            staff={canReassign ? staff : null}
-            assign={assign}
-            busy={busy}
-          />
+          <>
+            <Assignee
+              ticket={ticket}
+              meId={session.user.id}
+              staff={canReassign ? staff : null}
+              assign={assign}
+              busy={busy}
+            />
+            {ticket.assigneeId && <PresenceDot status={presenceOf(ticket.assigneeId)} className="self-end" />}
+          </>
         }
       />
     </div>
@@ -207,11 +240,23 @@ interface ComposerProps {
   reply: ReplyState
   action: (form: FormData) => void
   pending: boolean
+  onTyping: (channel: TypingChannel) => void
+}
+
+function TypingLines({ typers }: { typers: Typer[] }) {
+  const reply = typingText(typers, 'public')
+  const note = typingText(typers, 'internal')
+  return (
+    <div aria-live="polite" className="mx-8 mb-2 flex flex-col gap-1 text-xs empty:hidden">
+      {reply && <span className="text-fg-subtle">{reply}</span>}
+      {note && <span className="font-medium text-warn-fg">{note}</span>}
+    </div>
+  )
 }
 
 // Posting a note as a public reply is the worst bug this screen can have, so the
 // note mode changes the whole box: yellow, its own label and its own button text.
-function Composer({ requester, reply, action, pending }: ComposerProps) {
+function Composer({ requester, reply, action, pending, onTyping }: ComposerProps) {
   const [mode, setMode] = useState<'public' | 'internal'>('public')
   const note = mode === 'internal'
   const textId = useId()
@@ -254,6 +299,7 @@ function Composer({ requester, reply, action, pending }: ComposerProps) {
         rows={3}
         maxLength={10_000}
         defaultValue={reply.body}
+        onInput={() => onTyping(mode)}
         placeholder={note ? 'Write a note only your team can see…' : `Reply to ${requester}…`}
         className="resize-none bg-transparent px-4 py-3 text-base"
       />

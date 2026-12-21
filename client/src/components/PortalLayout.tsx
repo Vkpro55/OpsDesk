@@ -1,6 +1,7 @@
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useSession } from '../features/auth/session'
 import { cn } from '../lib/cn'
+import { AwayTracker } from './AwayTracker'
 import { initials } from '../lib/format'
 
 const linkClass = (active: boolean) =>
@@ -42,6 +43,7 @@ export function PortalLayout() {
           {session.user.name}
         </span>
       </header>
+      <AwayTracker />
       <Outlet />
     </div>
   )

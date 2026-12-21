@@ -10,10 +10,12 @@ import { Tabs } from '../components/ui/Tabs'
 import { useSession, type Role } from '../features/auth/session'
 import { byTab, rolesBelow, type Member, type Tab } from '../features/members/members'
 import { useInviteForm, useMembers } from '../features/members/useMembers'
+import { usePresence } from '../features/presence/usePresence'
 import { capitalize } from '../lib/format'
 
 export function Members() {
   const myRole = useSession().session!.role
+  const presenceOf = usePresence()
   const { state, busy, actionError, reload, changeRole, remove, resend } = useMembers()
   const [tab, setTab] = useState<Tab>('team')
 
@@ -45,6 +47,7 @@ export function Members() {
           <MembersTable
             {...byTab(state.list, tab)}
             myRole={myRole}
+            presenceOf={presenceOf}
             busy={busy}
             onRoleChange={changeRole}
             onRemove={onRemove}

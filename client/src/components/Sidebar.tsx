@@ -1,5 +1,7 @@
 import { NavLink } from 'react-router-dom'
+import type { Presence } from '../features/presence/presence'
 import type { NavGroup } from '../features/staff/nav'
+import { PresenceDot } from './PresenceDot'
 import { cn } from '../lib/cn'
 import { capitalize, initials } from '../lib/format'
 
@@ -7,6 +9,7 @@ interface Props {
   orgName: string
   userName: string
   role: string
+  status: Presence
   groups: NavGroup[]
 }
 
@@ -18,7 +21,7 @@ const itemClass = ({ isActive }: { isActive: boolean }) =>
       : 'text-fg-muted hover:bg-canvas hover:text-fg',
   )
 
-export function Sidebar({ orgName, userName, role, groups }: Props) {
+export function Sidebar({ orgName, userName, role, status, groups }: Props) {
   return (
     <nav
       aria-label="Main"
@@ -50,7 +53,9 @@ export function Sidebar({ orgName, userName, role, groups }: Props) {
         </span>
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-sm font-medium">{userName}</span>
-          <span className="text-xs text-fg-subtle">{capitalize(role)}</span>
+          <span className="flex items-center gap-1 text-xs text-fg-subtle">
+            {capitalize(role)} · <PresenceDot status={status} className="text-xs text-fg-subtle" />
+          </span>
         </div>
       </div>
     </nav>
