@@ -1,15 +1,17 @@
 import { useActionState, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useSocketEvent, useTicketChannel } from '../../hooks/useSocket'
+import { useOnReconnect, useSocketEvent, useTicketChannel } from '../../hooks/useSocket'
 import { ApiError, get, patch, post } from '../../lib/api'
 import { toFormErrors } from '../../lib/formErrors'
 import { useSession } from '../auth/session'
 import type { Member, MemberList } from '../members/members'
 import {
   applyLiveEvent,
+  applyReplay,
   candidatesUrl,
   matchesTab,
   upsertQueueRow,
+  type JoinAck,
   type LiveEvent,
   createTicket,
   emptyNewTicket,
@@ -65,6 +67,13 @@ export function useStaffTickets(tab: StaffTab) {
     refreshCounts()
   })
 
+  // Bumped after a reconnect, to refetch what queue events were missed.
+  const [version, setVersion] = useState(0)
+  useOnReconnect(() => {
+    setVersion((v) => v + 1)
+    refreshCounts()
+  })
+
   useEffect(() => {
     let live = true
     get<TicketPage>(ticketsUrl(STAFF_TABS[tab].query, cursor)).then(
@@ -74,7 +83,7 @@ export function useStaffTickets(tab: StaffTab) {
     return () => {
       live = false
     }
-  }, [tab, cursor])
+  }, [tab, cursor, version])
 
   const current = page?.key === key ? page : undefined
   const nextCursor = current && 'items' in current ? current.nextCursor : null
@@ -92,9 +101,15 @@ type PageState = { tab: PortalTab } & ({ items: Ticket[]; nextCursor: string | n
 
 // No cache library yet: switching tabs refetches.
 export function useMyTickets(tab: PortalTab) {
-  const [counts] = useCounts()
+  const [counts, refreshCounts] = useCounts()
   const [page, setPage] = useState<PageState>()
   const [loadingMore, setLoadingMore] = useState(false)
+
+  const [version, setVersion] = useState(0)
+  useOnReconnect(() => {
+    setVersion((v) => v + 1)
+    refreshCounts()
+  })
 
   useEffect(() => {
     let live = true
@@ -105,7 +120,7 @@ export function useMyTickets(tab: PortalTab) {
     return () => {
       live = false
     }
-  }, [tab])
+  }, [tab, version])
 
   const current = page?.tab === tab ? page : undefined
 
@@ -170,17 +185,34 @@ export function useTicket(id: string) {
     reload()
   }, [reload])
 
-  useTicketChannel<LiveEvent>(
-    id,
-    (event) => {
-      const cur = latest.current
-      if (cur.status !== 'ready' || cur.ticket.id !== id) return
+  // How many updates the last reconnect caught up on, for the "Reconnected" pill.
+  const [missed, setMissed] = useState(0)
+  const ready = () => {
+    const cur = latest.current
+    return cur.status === 'ready' && cur.ticket.id === id ? cur : undefined
+  }
+
+  const resync = useTicketChannel<LiveEvent, JoinAck>(id, {
+    lastSeq: () => ready()?.ticket.seq,
+    onEvent: (event) => {
+      const cur = ready()
+      if (!cur) return
       const next = applyLiveEvent(cur, event)
-      if (next === 'resync') reload()
+      if (next === 'resync') resync()
       else if (next !== 'ignore') show({ status: 'ready', ...next })
     },
-    reload,
-  )
+    onReplay: (ack, reconnected) => {
+      const cur = ready()
+      if (!cur) return
+      const next = applyReplay(cur, ack)
+      if (next === 'resync') return void reload()
+      show({ status: 'ready', ticket: next.ticket, items: next.items })
+      if (reconnected && next.missed) {
+        setMissed(next.missed)
+        setTimeout(() => setMissed(0), 6000)
+      }
+    },
+  })
 
   const [reply, replyAction, replying] = useActionState(async (_prev: ReplyState, form: FormData) => {
     const result = await sendReply(id, form)
@@ -206,6 +238,7 @@ export function useTicket(id: string) {
 
   return {
     state,
+    missed,
     reply,
     replyAction,
     replying,

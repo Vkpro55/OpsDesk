@@ -132,22 +132,45 @@ export interface LiveEvent {
 // These change `related`, which only GET /tickets/:id carries.
 const REFETCH_EVENTS = ['ticket.merged', 'ticket.merged_in', 'ticket.linked']
 
-// Apply only the next event (seq === ticket.seq + 1). Older = duplicate, ignore.
-// A gap means events were missed (a customer never gets internal ones): refetch.
-export function applyLiveEvent(
-  current: { ticket: Ticket; items: ThreadItem[] },
-  e: LiveEvent,
-): { ticket: Ticket; items: ThreadItem[] } | 'ignore' | 'resync' {
-  const { ticket, items } = current
-  if (e.seq <= ticket.seq) return 'ignore'
-  if (e.seq !== ticket.seq + 1) return 'resync'
-  if (e.item?.kind === 'event' && REFETCH_EVENTS.includes(e.item.type)) return 'resync'
-  return {
-    // One change can write several events, each carrying the final ticket: keep
-    // this event's seq so the next one still applies.
-    ticket: { ...(e.ticket ?? ticket), seq: e.seq, related: ticket.related },
-    items: e.item && !items.some((i) => i.id === e.item!.id) ? [...items, e.item] : items,
+type Live = { ticket: Ticket; items: ThreadItem[] }
+
+const needsRefetch = (e: LiveEvent) => e.item?.kind === 'event' && REFETCH_EVENTS.includes(e.item.type)
+
+// One change can write several events, each carrying the final ticket: keep
+// this event's seq so the next one still applies.
+const step = ({ ticket, items }: Live, e: LiveEvent): Live => ({
+  ticket: { ...(e.ticket ?? ticket), seq: e.seq, related: ticket.related },
+  items: e.item && !items.some((i) => i.id === e.item!.id) ? [...items, e.item] : items,
+})
+
+// Live: apply only the next event (seq === ticket.seq + 1); older is a duplicate.
+// A gap means events were missed (a customer never gets internal ones): resync.
+export function applyLiveEvent(current: Live, e: LiveEvent): Live | 'ignore' | 'resync' {
+  if (e.seq <= current.ticket.seq) return 'ignore'
+  if (e.seq !== current.ticket.seq + 1 || needsRefetch(e)) return 'resync'
+  return step(current, e)
+}
+
+// The ticket:join acknowledgement. With lastSeq: what was missed, or a request
+// to refetch over REST.
+export type JoinAck =
+  | { ok: true; seq?: number; events?: { event: string; payload: LiveEvent }[]; resyncRequired?: true }
+  | { error: { code: string; message: string } }
+
+// Replay: the server's list is complete for this viewer, so its gaps (hidden
+// internal events) are fine. Ends at the server's seq. `missed` = events applied.
+export function applyReplay(current: Live, ack: JoinAck): (Live & { missed: number }) | 'resync' {
+  if ('error' in ack || ack.resyncRequired) return 'resync'
+  let next = current
+  let missed = 0
+  for (const { payload: e } of ack.events ?? []) {
+    if (e.seq <= next.ticket.seq) continue
+    if (needsRefetch(e)) return 'resync'
+    next = step(next, e)
+    missed++
   }
+  if (ack.seq !== undefined && ack.seq > next.ticket.seq) next = { ...next, ticket: { ...next.ticket, seq: ack.seq } }
+  return { ...next, missed }
 }
 
 export const matchesTab = (t: Ticket, tab: StaffTab, meId: string) => {

@@ -9,7 +9,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { config } from '../config/config.js';
-import { getContext } from '../middleware/requestContext.js';
+import { getContext, runAs } from '../middleware/requestContext.js';
 import { Counter } from '../models/counter.js';
 import { Membership, type Role } from '../models/membership.js';
 import { Organization } from '../models/organization.js';
@@ -149,7 +149,7 @@ it('internal events reach staff in the ticket, never the customer', async () => 
   const staff = await connect({ token: acme.agent.token });
   const customer = await connect({ token: acme.alice.token });
   expect(await join(staff, { ticketId })).toEqual({ ok: true });
-  expect(await join(customer, { ticketId, lastSeq: 1 })).toEqual({ ok: true });
+  expect(await join(customer, { ticketId, lastSeq: 1 })).toMatchObject({ ok: true });
   const staffGot = inbox(staff);
   const customerGot = inbox(customer);
 
@@ -278,6 +278,64 @@ it('a change that rolls back sends nothing', async () => {
   expect(res.status).toBe(500);
   await sleep(200);
   for (const got of [one.staff, one.customer, two.staff, two.customer]) expect(got).toEqual([]);
+});
+
+const seqOf = async (ticketId: string) =>
+  (await request(app).get(`/api/v1/tickets/${ticketId}`).set(as(owner))).body.seq as number;
+const ownerDoes = (ticketId: string, path: string, body: object) =>
+  request(app).post(`/api/v1/tickets/${ticketId}${path}`).set(as(owner)).send(body);
+type Replay = { ok: true; seq: number; events: { event: string; payload: { seq: number } }[] };
+
+it('rejoining with lastSeq replays exactly what was missed; customers skip internal events', async () => {
+  const ticketId = await createTicket(acme.alice);
+  const last = await seqOf(ticketId);
+  const before = await connect({ token: acme.alice.token });
+  await join(before, { ticketId });
+  before.close();
+
+  await ownerDoes(ticketId, '/status', { to: 'in_progress' });
+  await ownerDoes(ticketId, '/messages', { body: 'Checking logs', visibility: 'internal' });
+  await ownerDoes(ticketId, '/messages', { body: 'Found it' });
+
+  const customer = (await join(await connect({ token: acme.alice.token }), {
+    ticketId,
+    lastSeq: last,
+  })) as Replay;
+  expect(customer.seq).toBe(last + 3);
+  expect(customer.events.map((e) => [e.event, e.payload.seq])).toEqual([
+    ['ticket:updated', last + 1],
+    ['message:created', last + 3],
+  ]);
+
+  const staff = (await join(await connect({ token: owner.token }), {
+    ticketId,
+    lastSeq: last,
+  })) as Replay;
+  expect(staff.events.map((e) => [e.event, e.payload.seq])).toEqual([
+    ['ticket:updated', last + 1],
+    ['note:created', last + 2],
+    ['message:created', last + 3],
+  ]);
+
+  const upToDate = await join(await connect({ token: owner.token }), {
+    ticketId,
+    lastSeq: last + 3,
+  });
+  expect(upToDate).toEqual({ ok: true, seq: last + 3, events: [] });
+});
+
+it('rejoining asks for a REST refetch when events expired or lastSeq is ahead', async () => {
+  const ticketId = await createTicket(acme.alice);
+  const last = await seqOf(ticketId);
+  await ownerDoes(ticketId, '/status', { to: 'in_progress' });
+  await ownerDoes(ticketId, '/status', { to: 'waiting_on_customer' });
+  await runAs({ orgId }, async () => {
+    await TicketEvent.deleteOne({ ticketId, seq: last + 1 });
+  });
+
+  const s = await connect({ token: owner.token });
+  for (const lastSeq of [last, last + 5])
+    expect(await join(s, { ticketId, lastSeq })).toEqual({ ok: true, resyncRequired: true });
 });
 
 it('a role change disconnects the member so they rejoin with the new role', async () => {

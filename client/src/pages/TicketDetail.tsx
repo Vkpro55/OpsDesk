@@ -24,7 +24,7 @@ import { cn } from '../lib/cn'
 
 export function TicketDetail() {
   const { id } = useParams()
-  const { state, reply, replyAction, replying, move, assign, edit, relate, busy, actionError } = useTicket(id!)
+  const { state, missed, reply, replyAction, replying, move, assign, edit, relate, busy, actionError } = useTicket(id!)
   const session = useSession().session!
   const canReassign = atLeast(session.role, 'manager')
   const staff = useAssignees(canReassign)
@@ -79,7 +79,7 @@ export function TicketDetail() {
           )}
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={ticket.status} audience="staff" />
-            <LiveBadge />
+            <LiveBadge missed={missed} />
             {ticket.allowedMoves.length > 0 && (
               <>
                 <span className="flex-1 text-xs text-fg-subtle">Move to</span>

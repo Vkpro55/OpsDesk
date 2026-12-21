@@ -13,7 +13,7 @@ import { cn } from '../lib/cn'
 export function CustomerTicket() {
   const { id } = useParams()
   const meId = useSession().session!.user.id
-  const { state, reply, replyAction, replying, move, busy, actionError } = useTicket(id!)
+  const { state, missed, reply, replyAction, replying, move, busy, actionError } = useTicket(id!)
   const replyId = useId()
 
   return (
@@ -42,7 +42,7 @@ export function CustomerTicket() {
                 #{state.ticket.number} · {capitalize(state.ticket.category)} ·{' '}
                 {priorityLabel(state.ticket.priority, 'customer')} · Opened {shortDate(state.ticket.createdAt)}
               </span>
-              <LiveBadge />
+              <LiveBadge missed={missed} />
             </div>
           </header>
 

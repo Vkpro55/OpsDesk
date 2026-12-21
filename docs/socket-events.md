@@ -29,7 +29,7 @@ All take an acknowledgement callback. It gets `{ ok: true }` or `{ error: { code
 
 | Event | Payload | Effect |
 |---|---|---|
-| `ticket:join` | `{ ticketId, lastSeq? }` | Joins `ticket:<id>`, plus `ticket:<id>:agents` for staff. Not visible or not found → `TICKET_NOT_FOUND`, joins nothing. `lastSeq` is accepted for catch-up (not used yet). |
+| `ticket:join` | `{ ticketId, lastSeq? }` | Joins `ticket:<id>`, plus `ticket:<id>:agents` for staff. Not visible or not found → `TICKET_NOT_FOUND`, joins nothing. With `lastSeq`, the ack also carries what was missed (see "Resync"). |
 | `ticket:leave` | `{ ticketId }` | Leaves both ticket rooms. |
 
 ## Server → client
@@ -45,4 +45,15 @@ Sent only after the database transaction commits; a change that rolls back sends
 
 ## Ordering
 
-`seq` increases by one per ticket event. A client applies a live event only when `seq === lastSeq + 1`; a lower `seq` is a duplicate. Customers skip internal events, so their live `seq` can jump: treat a gap as "missed something" and rejoin with `lastSeq` (catch-up arrives in step 5.5).
+`seq` increases by one per ticket event. A client applies a live event only when `seq === lastSeq + 1`; a lower `seq` is a duplicate. Any other jump means something was missed (for a customer, often an internal event they never get): resync.
+
+## Resync
+
+Rooms don't survive a dropped connection, so on every (re)connect, and on a gap in live events, the client sends `ticket:join` with the `lastSeq` it shows. The server joins the rooms first, then reads, so anything committed meanwhile arrives both live and in the replay; the client drops the duplicate by `seq`. The ack is one of:
+
+| Ack | Meaning | Client does |
+|---|---|---|
+| `{ ok: true, seq, events: [{ event, payload }] }` | the missed events, oldest first, in exactly the shape they'd have arrived live; customers get public ones only | apply them in order, accepting gaps in this list (it is complete for this viewer), then set `lastSeq = seq` |
+| `{ ok: true, resyncRequired: true }` | more than 200 missed, some already expired (7-day TTL), or `lastSeq` is ahead of the server | refetch the ticket and thread over REST |
+
+Without `lastSeq` the ack is just `{ ok: true }`. Lists (staff queue, My tickets) don't replay: they refetch after a reconnect.

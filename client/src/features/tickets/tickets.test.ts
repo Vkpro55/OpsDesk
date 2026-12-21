@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   applyLiveEvent,
+  applyReplay,
   candidatesUrl,
   createTicket,
   customerThread,
@@ -281,4 +282,33 @@ it('queue rows: a matching update moves to the top of page 1; others drop out; s
   expect(upsertQueueRow(items, row('b', 2), false, true).map((t) => t.id)).toEqual(['a'])
   expect(upsertQueueRow(items, row('b', 2), true, false).map((t) => t.id)).toEqual(['a'])
   expect(upsertQueueRow(items, row('b', 1), true, true)).toBe(items)
+})
+
+it('replay: applies the server list in order, accepts its gaps, ends at the server seq', () => {
+  const current = { ticket: live(3), items: [note('m1')] }
+  const ack = {
+    ok: true as const,
+    seq: 6,
+    events: [
+      { event: 'message:created', payload: { ticketId: 't1', seq: 3, item: note('m1') } },
+      { event: 'ticket:updated', payload: { ticketId: 't1', seq: 4, item: event('e1', 'status.changed'), ticket: live(6, 'in_progress') } },
+      { event: 'message:created', payload: { ticketId: 't1', seq: 6, item: note('m2') } },
+    ],
+  }
+  const next = applyReplay(current, ack)
+  if (next === 'resync') throw new Error('resync')
+  expect(next.missed).toBe(2)
+  expect(next.ticket).toMatchObject({ seq: 6, status: 'in_progress' })
+  expect(next.items.map((i) => i.id)).toEqual(['m1', 'e1', 'm2'])
+
+  const quiet = applyReplay(current, { ok: true, seq: 5, events: [] })
+  expect(quiet).toMatchObject({ missed: 0, ticket: { seq: 5 } })
+})
+
+it('replay: refetches when the server says so, on an error, or for a merge/link', () => {
+  const current = { ticket: live(3), items: [] }
+  expect(applyReplay(current, { ok: true, resyncRequired: true })).toBe('resync')
+  expect(applyReplay(current, { error: { code: 'TICKET_NOT_FOUND', message: 'x' } })).toBe('resync')
+  const merged = { ticketId: 't1', seq: 4, item: event('e1', 'ticket.merged') }
+  expect(applyReplay(current, { ok: true, seq: 4, events: [{ event: 'ticket:updated', payload: merged }] })).toBe('resync')
 })
