@@ -83,8 +83,8 @@ export interface Sla {
   resolution: Clock & { remainingMin: number | null };
 }
 
-// Warn when 80% of the target is used.
-const warnPart = (target: number) => Math.round(target * 0.8);
+// Warn when 80% of the target is used. Not rounded: 80% of 2 minutes is 96 s (T-003).
+const warnPart = (target: number) => target * 0.8;
 
 export function newSla(start: Date, policy: Policy, cal: Calendar): Sla {
   const clock = (target: number): Clock => ({

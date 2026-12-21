@@ -171,3 +171,11 @@ describe('SLA clocks on a ticket', () => {
     expect(changed.resolution).toMatchObject({ state: 'paused', remainingMin: 180 + 720, targetMin: 960 });
   });
 });
+
+it('a short target still warns at 80%: 2 minutes warn at 96 seconds (T-003)', () => {
+  const allDay: Calendar = { timezone: 'UTC', hours: { tue: { open: '00:00', close: '23:59' } }, holidays: [] };
+  const start = new Date('2027-01-12T10:00:00Z');
+  const sla = newSla(start, { firstResponseMins: 2, resolutionMins: 2 }, allDay);
+  expect(sla.firstResponse.warnAt).toEqual(new Date('2027-01-12T10:01:36Z'));
+  expect(sla.firstResponse.dueAt).toEqual(new Date('2027-01-12T10:02:00Z'));
+});
