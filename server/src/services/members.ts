@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { getContext } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
 import { Membership, outranks, type Role } from '../models/membership.js';
+import { disconnectUser } from '../sockets/index.js';
 import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import { toInviteDto } from './invites.js';
@@ -85,4 +86,5 @@ export async function removeMember(id: string) {
     await member.save();
     await unassignOpenTickets(String(member.userId));
   });
+  await disconnectUser(String(member.orgId), String(member.userId));
 }

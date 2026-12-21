@@ -17,16 +17,30 @@ declare global {
 const unauthenticated = () =>
   new AppError('UNAUTHENTICATED', 401, 'Authentication required');
 
-export function auth(req: Request, _res: Response, next: NextFunction) {
-  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1] ?? '';
+export function verifyAccessToken(token: string) {
   try {
     const payload = jwt.verify(token, config.jwtSecret, {
       algorithms: ['HS256'],
     }) as jwt.JwtPayload;
-    req.auth = { userId: payload.sub!, orgId: payload.orgId };
+    return { userId: payload.sub!, orgId: payload.orgId as string };
   } catch {
     throw unauthenticated();
   }
+}
+
+export async function activeRole(orgId: string, userId: string) {
+  const membership = await Membership.findOne({
+    orgId,
+    userId,
+    status: 'active',
+  });
+  if (!membership) throw unauthenticated();
+  return membership.role;
+}
+
+export function auth(req: Request, _res: Response, next: NextFunction) {
+  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1] ?? '';
+  req.auth = verifyAccessToken(token);
   next();
 }
 
@@ -36,13 +50,8 @@ export async function tenancy(
   next: NextFunction,
 ) {
   const { userId, orgId } = req.auth!;
-  const membership = await Membership.findOne({
-    orgId,
-    userId,
-    status: 'active',
-  });
-  if (!membership) throw unauthenticated();
-  Object.assign(getContext()!, { orgId, userId, role: membership.role });
+  const role = await activeRole(orgId, userId);
+  Object.assign(getContext()!, { orgId, userId, role });
   next();
 }
 

@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import mongoose from 'mongoose';
+import { closeSockets } from '../sockets/index.js';
 import redis from '../utils/redis.js';
 
 let shuttingDown = false;
@@ -22,6 +23,7 @@ async function shutdown(server: Server, signal: NodeJS.Signals) {
     }
   });
 
+  await closeSockets();
   server.closeIdleConnections();
 }
 
