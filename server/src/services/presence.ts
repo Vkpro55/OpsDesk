@@ -1,4 +1,4 @@
-import redis from '../utils/redis.js';
+import redis, { scanKeys } from '../utils/redis.js';
 
 export type Presence = 'online' | 'away' | 'offline';
 
@@ -9,18 +9,6 @@ export const PRESENCE_TTL_SECONDS = 60;
 export const presenceKey = (orgId: string, userId: string, socketId: string) =>
   `presence:${orgId}:${userId}:${socketId}`;
 
-// ponytail: SCAN walks the whole keyspace; fine at this size. Per-org sets with
-// expiring members (Redis 7.4 HEXPIRE) if presence lookups show up in latency.
-async function scanKeys(match: string) {
-  const keys: string[] = [];
-  let cursor = '0';
-  do {
-    const [next, batch] = await redis.scan(cursor, 'MATCH', match, 'COUNT', 500);
-    cursor = next;
-    keys.push(...batch);
-  } while (cursor !== '0');
-  return keys;
-}
 
 // userId -> online | away for everyone with a live socket in the org. Online
 // wins: one active tab is enough.

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Job } from 'bullmq';
+import { precomputeAnalytics } from '../../services/analytics.js';
 import { checkAttachment } from '../../services/attachments.js';
 import { emailInvite } from '../../services/invites.js';
 import { emailNotification } from '../../services/notifications.js';
@@ -37,6 +38,7 @@ export const processors: Processors = {
     'sla-check': () => checkSlaClocks(),
     digest: () => queueDailyDigests(),
     'report-cleanup': () => removeOldReportFiles(),
+    analytics: () => precomputeAnalytics(),
   },
   'attachment-processing': {
     check: (job) =>

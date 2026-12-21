@@ -9,6 +9,7 @@ export const SCHEDULES: { id: string; name: string; every: string; repeat: { pat
   { id: 'sla-breach-check', name: 'sla-check', every: 'Every 15 s', repeat: { everyMs: 15_000 } },
   { id: 'stale-ticket-autoclose', name: 'autoclose', every: 'Daily 02:00 UTC', repeat: { pattern: '0 2 * * *' } },
   { id: 'daily-digest', name: 'digest', every: 'Weekdays 08:30 UTC', repeat: { pattern: '30 8 * * 1-5' } },
+  { id: 'analytics-precompute', name: 'analytics', every: 'Every 15 min', repeat: { pattern: '*/15 * * * *' } },
   { id: 'report-file-cleanup', name: 'report-cleanup', every: 'Daily 03:00 UTC', repeat: { pattern: '0 3 * * *' } },
 ];
 

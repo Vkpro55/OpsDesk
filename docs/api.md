@@ -118,6 +118,13 @@ CSV columns: Number, Subject, Status, Priority, Category, Tags (space-separated)
 
 Compliance = resolved (or closed) tickets in the range whose resolution clock stopped on time (state `met`, pauses included) ÷ all of them; `null` when none. `previousCompliance` is the same for the range before. `avgFirstResponseMin`: average business minutes to the first public staff reply (or the stop), for first responses in the range. Live lists: open tickets whose running clock is at risk / breached, each under its worst clock (breached first, then least time left), 20 at most: item = `{ id, number, subject, priority, assigneeName, clock: 'firstResponse'|'resolution', state, leftMin, usedPct }`. Targets in `byPriority` are the current policy.
 
+## Analytics (manager and above)
+| Method | Path | Query | Response |
+|---|---|---|---|
+| GET | `/analytics` | `range=7d\|30d\|90d` (default `30d`) | `{ range, from, to, timezone, computedAt, totals: { created, resolved, medianResolutionMin }, byDay: [{ date, count }], byCategory: [{ category, count }], byPriority: [{ priority, count }], slaTrend: [{ weekStart, resolved, met, compliance }], agents: [{ userId, name, resolved, medianResolutionMin }], heatmap: [{ day, hour, count }] }` |
+
+The range is whole local days (the org's timezone), ending today. `from`, `to`, `byDay[].date` and `slaTrend[].weekStart` are `YYYY-MM-DD`. Counts come from the `analytics-precompute` job (every 15 min), so they can be up to 15 minutes old. Created counts are by creation day; resolved, SLA and agent counts are by the day the resolution clock stopped. `slaTrend` always covers the last 8 weeks (Monday starts), `compliance` is `null` for a week with nothing resolved. Medians are business minutes (waiting on the customer not counted), computed when the response is built, `null` when there's nothing to measure. `heatmap`: `day` 1 = Monday … 7 = Sunday, local hour 0–23, empty cells left out. The response is cached in Redis under `analytics:<orgId>:summary:<range>` until the job next writes (1 hour at most); header `X-Cache: hit|miss`. `computedAt` is when this response was built.
+
 ## Admin: jobs (manager and above)
 | Method | Path | Body | Response |
 |---|---|---|---|

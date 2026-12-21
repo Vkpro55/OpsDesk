@@ -18,3 +18,9 @@ export const agentPerformance = (range: Range): PipelineStage[] => [
   { $sort: { resolved: -1, _id: 1 } },
   { $project: { _id: 0, assigneeId: '$_id', resolved: 1, medianResolutionMin: 1 } },
 ];
+
+// The median over every resolved ticket in the range (the screen's stat card).
+export const resolutionMedian = (range: Range): PipelineStage[] => [
+  resolvedIn(range),
+  { $group: { _id: null, medianResolutionMin: { $median: { input: '$sla.resolution.usedMin', method: 'approximate' } } } },
+];

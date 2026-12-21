@@ -25,7 +25,7 @@ export const AUTOCLOSE_RULES: { from: TicketStatus; idleDays: number }[] = [
 
 // Scheduled jobs carry no org: they go through every org, one at a time, each
 // inside its own org context, so the tenant plugin scopes every query as usual.
-async function forEachOrg(fn: (orgId: string) => Promise<void>) {
+export async function forEachOrg(fn: (orgId: string) => Promise<void>) {
   for await (const org of Organization.find().select('_id').lean().cursor())
     await runAs({ orgId: String(org._id) }, () => fn(String(org._id)));
 }

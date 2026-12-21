@@ -194,3 +194,31 @@ export function withProgress(sla: Sla, now: Date, cal: Calendar) {
     resolution: one(sla.resolution, sla.resolution.state === 'paused' ? sla.resolution.remainingMin : null),
   };
 }
+
+// Local calendar days, for analytics (9.2): 'YYYY-MM-DD' in the org's timezone.
+export const localDay = (at: Date, timezone: string) => DateTime.fromJSDate(at, { zone: timezone }).toISODate()!;
+
+// The UTC instants a local day starts and ends at (end exclusive; 23 or 25 hours on DST days).
+export function dayRange(day: string, timezone: string) {
+  const start = DateTime.fromISO(day, { zone: timezone });
+  return { from: start.toJSDate(), to: start.plus({ days: 1 }).toJSDate() };
+}
+
+const isoDays = (first: DateTime, last: DateTime) =>
+  Array.from({ length: Math.round(last.diff(first, 'days').days) + 1 }, (_, i) => first.plus({ days: i }).toISODate()!);
+
+// The last `count` local days, oldest first, ending with today.
+export function lastDays(count: number, now: Date, timezone: string) {
+  const today = DateTime.fromJSDate(now, { zone: timezone }).startOf('day');
+  return isoDays(today.minus({ days: count - 1 }), today);
+}
+
+// Every local day from the Monday `weeks - 1` weeks back to today: `weeks` whole weeks, the last one so far.
+export function lastWeeksDays(weeks: number, now: Date, timezone: string) {
+  const today = DateTime.fromJSDate(now, { zone: timezone }).startOf('day');
+  return isoDays(today.startOf('week').minus({ weeks: weeks - 1 }), today);
+}
+
+// The Monday of a local day's week, and its ISO weekday (1 = Monday … 7 = Sunday).
+export const weekOf = (day: string) => DateTime.fromISO(day).startOf('week').toISODate()!;
+export const weekdayOf = (day: string) => DateTime.fromISO(day).weekday;

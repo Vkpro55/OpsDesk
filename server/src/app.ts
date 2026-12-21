@@ -3,6 +3,7 @@ import { config } from './config/config.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { requestContext } from './middleware/requestContext.js';
 import { adminRouter } from './routes/admin.js';
+import { analyticsRouter } from './routes/analytics.js';
 import { authRouter } from './routes/auth.js';
 import { devRouter } from './routes/dev.js';
 import { healthRouter } from './routes/health.js';
@@ -32,6 +33,7 @@ app.use('/api/v1/reports', reportsRouter);
 app.use('/api/v1/admin', adminRouter);
 app.use('/api/v1/sla', slaRouter);
 app.use('/api/v1/views', viewsRouter);
+app.use('/api/v1/analytics', analyticsRouter);
 if (config.nodeEnv !== 'production') app.use('/api/v1/dev', devRouter);
 
 app.use(notFound);
