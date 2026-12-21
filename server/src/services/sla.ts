@@ -61,3 +61,112 @@ export function businessMinutesBetween(start: Date, end: Date, cal: Calendar): n
   }
   return Math.round(ms / 60_000);
 }
+
+// ---- SLA clocks on a ticket (ADR-009, ADR-025) ----
+
+export interface Policy {
+  firstResponseMins: number;
+  resolutionMins: number;
+}
+
+type ClockState = 'on_track' | 'at_risk' | 'breached' | 'met' | 'paused';
+export interface Clock {
+  targetMin: number;
+  warnAt: Date;
+  dueAt: Date;
+  metAt: Date | null;
+  state: ClockState;
+}
+// remainingMin: business minutes left (negative = late), kept while paused or stopped.
+export interface Sla {
+  firstResponse: Clock;
+  resolution: Clock & { remainingMin: number | null };
+}
+
+// Warn when 80% of the target is used.
+const warnPart = (target: number) => Math.round(target * 0.8);
+
+export function newSla(start: Date, policy: Policy, cal: Calendar): Sla {
+  const clock = (target: number): Clock => ({
+    targetMin: target,
+    warnAt: addBusinessMinutes(start, warnPart(target), cal),
+    dueAt: addBusinessMinutes(start, target, cal),
+    metAt: null,
+    state: 'on_track',
+  });
+  return {
+    firstResponse: clock(policy.firstResponseMins),
+    resolution: { ...clock(policy.resolutionMins), remainingMin: null },
+  };
+}
+
+const minutesLeft = (now: Date, c: Clock, cal: Calendar) =>
+  now <= c.dueAt ? businessMinutesBetween(now, c.dueAt, cal) : -businessMinutesBetween(c.dueAt, now, cal);
+
+// A running clock with `left` business minutes to go, counted from now.
+function runFrom<C extends Clock>(c: C, now: Date, left: number, cal: Calendar): C {
+  if (left <= 0) return { ...c, dueAt: c.dueAt < now ? c.dueAt : now, state: 'breached' };
+  const toWarn = left - (c.targetMin - warnPart(c.targetMin));
+  return {
+    ...c,
+    warnAt: toWarn > 0 ? addBusinessMinutes(now, toWarn, cal) : now,
+    dueAt: addBusinessMinutes(now, left, cal),
+    state: toWarn > 0 ? 'on_track' : 'at_risk',
+  };
+}
+
+const stop = <C extends Clock>(c: C, now: Date, late: boolean): C => ({
+  ...c,
+  metAt: now,
+  state: late || c.state === 'breached' ? 'breached' : 'met',
+});
+
+type Status = 'open' | 'in_progress' | 'waiting_on_customer' | 'resolved' | 'closed';
+const DONE: Status[] = ['resolved', 'closed'];
+
+export interface SlaChange {
+  now: Date;
+  from: Status;
+  to: Status;
+  // A public reply by staff: the first one meets the first-response target.
+  staffReply?: boolean;
+  // The new priority's policy, on a priority change.
+  policy?: Policy;
+}
+
+// The ticket's clocks after one update. Only resolution pauses (waiting on the
+// customer); both stop when the ticket is resolved or closed; a reopened ticket
+// resumes resolution with the minutes it had left. Pure: the caller saves it.
+export function nextSla(sla: Sla, { now, from, to, staffReply, policy }: SlaChange, cal: Calendar): Sla {
+  let fr = sla.firstResponse;
+  let res = sla.resolution;
+  const paused = res.state === 'paused';
+
+  // A new target changes the minutes left by the difference, pauses included.
+  if (policy) {
+    if (!fr.metAt) fr = runFrom({ ...fr, targetMin: policy.firstResponseMins }, now, minutesLeft(now, fr, cal) + policy.firstResponseMins - fr.targetMin, cal);
+    if (!res.metAt) {
+      const left = (paused ? res.remainingMin! : minutesLeft(now, res, cal)) + policy.resolutionMins - res.targetMin;
+      res = { ...res, targetMin: policy.resolutionMins };
+      res = paused ? { ...res, remainingMin: left } : runFrom(res, now, left, cal);
+    }
+  }
+
+  if (!fr.metAt && (staffReply || DONE.includes(to))) fr = stop(fr, now, now > fr.dueAt);
+
+  if (from !== to) {
+    const left = () => (res.state === 'paused' ? res.remainingMin! : minutesLeft(now, res, cal));
+    if (DONE.includes(to) && !DONE.includes(from)) {
+      const l = left();
+      res = { ...stop(res, now, l <= 0), remainingMin: l };
+    } else if (DONE.includes(from) && !DONE.includes(to)) {
+      res = runFrom({ ...res, metAt: null }, now, res.remainingMin!, cal);
+      res.remainingMin = null;
+    } else if (to === 'waiting_on_customer') {
+      res = { ...res, remainingMin: left(), state: 'paused' };
+    } else if (from === 'waiting_on_customer') {
+      res = { ...runFrom(res, now, res.remainingMin!, cal), remainingMin: null };
+    }
+  }
+  return { firstResponse: fr, resolution: res };
+}

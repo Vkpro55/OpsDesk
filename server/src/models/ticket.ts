@@ -68,4 +68,9 @@ ticketSchema.index({ orgId: 1, number: 1 }, { unique: true });
 // Scheduled autoclose: stale tickets of one status, oldest activity first.
 ticketSchema.index({ orgId: 1, status: 1, lastActivityAt: 1 });
 
+// SLA dashboard (per org), and the breach job, which scans every org at once.
+ticketSchema.index({ orgId: 1, 'sla.resolution.state': 1, 'sla.resolution.dueAt': 1 });
+ticketSchema.index({ 'sla.resolution.state': 1, 'sla.resolution.warnAt': 1 });
+ticketSchema.index({ 'sla.firstResponse.state': 1, 'sla.firstResponse.warnAt': 1 });
+
 export const Ticket = model('Ticket', ticketSchema);

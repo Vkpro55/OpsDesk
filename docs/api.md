@@ -60,6 +60,8 @@ Customers see and list only tickets they requested; agents, managers and owners 
 
 Ticket: `{ id, number, subject, description, status, priority, category, tags, requesterId, requesterName, assigneeId, assigneeName, mergedInto, links, allowedMoves, seq, lastActivityAt, createdAt, updatedAt }`, plus `sla` for staff only. Numbers start at 1001 per org. `allowedMoves`: the statuses the caller may move it to by hand (staff: the state machine's moves; customers: `['open']` on a resolved ticket, else `[]`).
 
+`sla` (staff only; `null` on tickets made before SLA tracking): `{ firstResponse: { targetMin, warnAt, dueAt, metAt, state }, resolution: { targetMin, warnAt, dueAt, metAt, state, remainingMin } }`. Minutes are business minutes; `warnAt` is when 80% of the target is used. `state` is `on_track|at_risk|breached|met|paused`. First response is met by the first public staff reply (not a note). Resolution pauses in `waiting_on_customer` (`remainingMin` = business minutes left, negative if late) and resumes from there; both stop on `resolved`/`closed`, and a reopened ticket resumes resolution. A priority change moves both targets by the difference between the old and new policy (see ADR-025).
+
 ### Conversation and status
 All of these return `404 TICKET_NOT_FOUND` when the caller can't see a ticket involved.
 

@@ -1,7 +1,7 @@
 import { Types, type QueryFilter } from 'mongoose';
 import { getContext } from '../middleware/requestContext.js';
 import { Counter } from '../models/counter.js';
-import { Membership } from '../models/membership.js';
+import { Membership, type Role } from '../models/membership.js';
 import { Message, type VISIBILITIES } from '../models/message.js';
 import {
   Organization,
@@ -20,6 +20,7 @@ import { queueAttachmentChecks, toAttachmentDTO, type Upload } from './attachmen
 import { notifyTicketEvents } from './notifications.js';
 import { enqueueWebhooksSafely } from './webhooks.js';
 import { onlineUserIds } from './presence.js';
+import { type Calendar, newSla, nextSla, type Policy, type Sla } from './sla.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
   allowedMoves,
@@ -177,6 +178,20 @@ const assignmentChange = (
   visibility: 'public',
 });
 
+type SlaSettings = {
+  settings: { timezone: string; businessHours: Calendar['hours']; slaPolicies: (Policy & { priority: string })[] };
+};
+const SLA_FIELDS = 'settings.timezone settings.businessHours settings.slaPolicies';
+
+// ponytail: no holidays in org settings yet; add a field when the settings screen gets one.
+const calendarOf = (org: SlaSettings): Calendar => ({
+  timezone: org.settings.timezone,
+  hours: org.settings.businessHours,
+  holidays: [],
+});
+const policyFor = (org: SlaSettings, priority: string) =>
+  org.settings.slaPolicies.find((p) => p.priority === priority)!;
+
 function assertCategory(categories: string[], category: string) {
   if (!categories.includes(category))
     throw new AppError('INVALID_CATEGORY', 400, 'Pick a category from the list.', {
@@ -186,9 +201,9 @@ function assertCategory(categories: string[], category: string) {
 
 export async function createTicket({ requesterId, ...input }: NewTicket, uploads: Upload[] = []) {
   const me = viewer();
-  const org = await Organization.findById(me.orgId).select(
-    'settings.categories settings.autoAssignMode',
-  );
+  const org = await Organization.findById(me.orgId)
+    .select(`settings.categories settings.autoAssignMode ${SLA_FIELDS}`)
+    .lean();
   assertCategory(org!.settings.categories, input.category);
   const requester = await resolveRequester(me, requesterId);
   const mode = org!.settings.autoAssignMode as AutoAssignMode;
@@ -207,6 +222,7 @@ export async function createTicket({ requesterId, ...input }: NewTicket, uploads
       assigneeId,
       attachments: uploads,
       status: 'open',
+      sla: newSla(new Date(), policyFor(org!, input.priority), calendarOf(org!)),
       seq: assigneeId ? 2 : 1,
     });
     const events: (Change & { seq: number })[] = [
@@ -287,7 +303,7 @@ export interface Change {
 // `me.userId` null = the system (a scheduled job): events get no actor.
 export async function recordChanges(
   ticket: TicketDoc,
-  me: { orgId: string; userId: string | null },
+  me: { orgId: string; userId: string | null; role?: Role },
   changes: Change[],
   $set: {
     status?: TicketStatus;
@@ -296,11 +312,13 @@ export async function recordChanges(
     links?: Types.ObjectId[];
   } & TicketEdit = {},
 ) {
+  const now = new Date();
+  const sla = await slaAfter(ticket, me, changes, $set, now);
   const updated = await Ticket.findByIdAndUpdate(
     ticket._id,
     {
       $inc: { seq: changes.length },
-      $set: { ...$set, lastActivityAt: new Date() },
+      $set: { ...$set, lastActivityAt: now, ...(sla && { sla }) },
     },
     { new: true },
   );
@@ -316,6 +334,31 @@ export async function recordChanges(
   );
   publishAfterCommit(updated!, written);
   return updated!;
+}
+
+// The ticket's SLA clocks after this update, or null when they don't change
+// (ADR-009, ADR-025). Same transaction as the change itself.
+async function slaAfter(
+  ticket: TicketDoc,
+  me: { orgId: string; role?: Role },
+  changes: Change[],
+  $set: { status?: TicketStatus; priority?: string },
+  now: Date,
+) {
+  const current = ticket.toObject().sla as Sla | undefined;
+  if (!current?.resolution?.dueAt) return null;
+  const from = ticket.status as TicketStatus;
+  const to = $set.status ?? from;
+  const staffReply =
+    !!me.role && me.role !== 'customer' && changes.some((c) => c.type === 'message.created' && c.visibility === 'public');
+  const priority = $set.priority !== undefined && $set.priority !== ticket.priority ? $set.priority : undefined;
+  if (from === to && !priority && !(staffReply && !current.firstResponse.metAt)) return null;
+  const org = await Organization.findById(me.orgId).select(SLA_FIELDS).lean<SlaSettings>();
+  return nextSla(
+    current,
+    { now, from, to, staffReply, ...(priority && { policy: policyFor(org!, priority) }) },
+    calendarOf(org!),
+  );
 }
 
 export async function changeStatus(id: string, to: TicketStatus) {
@@ -406,7 +449,6 @@ export async function editTicket(id: string, edit: TicketEdit) {
       });
       Object.assign($set, { [field]: to });
     }
-    // TODO(7.2): a priority change recomputes the SLA due dates here.
     if (edit.tags) {
       const added = edit.tags.filter((t) => !ticket.tags.includes(t));
       const removed = ticket.tags.filter((t) => !edit.tags!.includes(t));

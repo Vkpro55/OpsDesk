@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import { describe, expect, it } from 'vitest';
-import { addBusinessMinutes, businessMinutesBetween, type Calendar } from '../services/sla.js';
+import { addBusinessMinutes, businessMinutesBetween, type Calendar, newSla, nextSla } from '../services/sla.js';
 
 const nineToFive = { open: '09:00', close: '17:00' };
 const weekdays = (hours: { open: string; close: string }, timezone: string, holidays: string[] = []): Calendar => ({
@@ -94,5 +94,80 @@ describe('businessMinutesBetween', () => {
     // Sun 29 March 2026 in London: 01:00 jumps to 02:00, so 00:00–04:00 lasts 3 hours.
     const cal: Calendar = { timezone: 'Europe/London', hours: { sun: { open: '00:00', close: '04:00' } }, holidays: [] };
     expect(businessMinutesBetween(at('2026-03-28T12:00', 'Europe/London'), at('2026-03-30T12:00', 'Europe/London'), cal)).toBe(180);
+  });
+});
+
+describe('SLA clocks on a ticket', () => {
+  const P1 = { firstResponseMins: 60, resolutionMins: 240 };
+  const created = nyAt('2027-01-12T10:00'); // Tuesday
+  const fresh = () => newSla(created, P1, ny);
+
+  it('a new P1 ticket warns at 80% and is due at the target, in business time', () => {
+    expect(fresh()).toEqual({
+      firstResponse: { targetMin: 60, warnAt: nyAt('2027-01-12T10:48'), dueAt: nyAt('2027-01-12T11:00'), metAt: null, state: 'on_track' },
+      resolution: {
+        targetMin: 240,
+        warnAt: nyAt('2027-01-12T13:12'),
+        dueAt: nyAt('2027-01-12T14:00'),
+        metAt: null,
+        state: 'on_track',
+        remainingMin: null,
+      },
+    });
+  });
+
+  it('the first staff reply meets first response; a late one is recorded as breached', () => {
+    const now = nyAt('2027-01-12T10:30');
+    const met = nextSla(fresh(), { now, from: 'open', to: 'in_progress', staffReply: true }, ny);
+    expect(met.firstResponse).toMatchObject({ metAt: now, state: 'met' });
+    expect(nextSla(met, { now: nyAt('2027-01-12T12:00'), from: 'in_progress', to: 'in_progress', staffReply: true }, ny).firstResponse.metAt).toEqual(now);
+
+    const late = nextSla(fresh(), { now: nyAt('2027-01-12T11:05'), from: 'open', to: 'open', staffReply: true }, ny);
+    expect(late.firstResponse).toMatchObject({ metAt: nyAt('2027-01-12T11:05'), state: 'breached' });
+    expect(nextSla(fresh(), { now, from: 'open', to: 'open' }, ny).firstResponse.metAt).toBeNull();
+  });
+
+  it('2 business hours waiting on the customer move the resolution due date by 2 business hours', () => {
+    const paused = nextSla(fresh(), { now: nyAt('2027-01-12T11:00'), from: 'in_progress', to: 'waiting_on_customer' }, ny);
+    expect(paused.resolution).toMatchObject({ state: 'paused', remainingMin: 180 });
+    const resumed = nextSla(paused, { now: nyAt('2027-01-12T13:00'), from: 'waiting_on_customer', to: 'in_progress' }, ny);
+    expect(resumed.resolution).toMatchObject({
+      dueAt: nyAt('2027-01-12T16:00'),
+      warnAt: nyAt('2027-01-12T15:12'),
+      state: 'on_track',
+      remainingMin: null,
+    });
+    // Waiting overnight: only the business minutes of the pause count.
+    const overnight = nextSla(paused, { now: nyAt('2027-01-13T09:00'), from: 'waiting_on_customer', to: 'in_progress' }, ny);
+    expect(overnight.resolution.dueAt).toEqual(nyAt('2027-01-13T12:00'));
+  });
+
+  it('resolving stops both clocks; reopening resumes resolution with what was left', () => {
+    const resolved = nextSla(fresh(), { now: nyAt('2027-01-12T12:00'), from: 'in_progress', to: 'resolved' }, ny);
+    expect(resolved.resolution).toMatchObject({ metAt: nyAt('2027-01-12T12:00'), state: 'met', remainingMin: 120 });
+    expect(resolved.firstResponse).toMatchObject({ state: 'breached' });
+    const reopened = nextSla(resolved, { now: nyAt('2027-01-14T09:00'), from: 'resolved', to: 'open' }, ny);
+    expect(reopened.resolution).toMatchObject({
+      metAt: null,
+      warnAt: nyAt('2027-01-14T10:12'),
+      dueAt: nyAt('2027-01-14T11:00'),
+      state: 'on_track',
+      remainingMin: null,
+    });
+
+    const late = nextSla(fresh(), { now: nyAt('2027-01-12T15:00'), from: 'in_progress', to: 'closed' }, ny);
+    expect(late.resolution).toMatchObject({ state: 'breached', remainingMin: -60 });
+  });
+
+  it('a priority change moves the targets by the difference, keeping pauses', () => {
+    const P4 = { firstResponseMins: 480, resolutionMins: 960 };
+    const now = nyAt('2027-01-12T10:30');
+    const lower = nextSla(fresh(), { now, from: 'open', to: 'open', policy: P4 }, ny);
+    expect(lower.firstResponse).toMatchObject({ targetMin: 480, dueAt: addBusinessMinutes(created, 480, ny), state: 'on_track' });
+    expect(lower.resolution).toMatchObject({ targetMin: 960, dueAt: addBusinessMinutes(created, 960, ny) });
+
+    const paused = nextSla(fresh(), { now: nyAt('2027-01-12T11:00'), from: 'in_progress', to: 'waiting_on_customer' }, ny);
+    const changed = nextSla(paused, { now: nyAt('2027-01-12T12:00'), from: 'waiting_on_customer', to: 'waiting_on_customer', policy: P4 }, ny);
+    expect(changed.resolution).toMatchObject({ state: 'paused', remainingMin: 180 + 720, targetMin: 960 });
   });
 });
