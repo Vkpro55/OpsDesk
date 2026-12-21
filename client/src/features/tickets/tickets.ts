@@ -121,6 +121,49 @@ export type StaffTab = keyof typeof STAFF_TABS
 export const ticketsUrl = ({ status, assignee }: TicketQuery, cursor?: string) =>
   `/tickets?${new URLSearchParams({ status: status.join(','), ...(assignee && { assignee }), ...(cursor && { cursor }) })}`
 
+// message:created, note:created and ticket:updated, as the server sends them.
+export interface LiveEvent {
+  ticketId: string
+  seq: number
+  item?: ThreadItem
+  ticket?: Ticket
+}
+
+// These change `related`, which only GET /tickets/:id carries.
+const REFETCH_EVENTS = ['ticket.merged', 'ticket.merged_in', 'ticket.linked']
+
+// Apply only the next event (seq === ticket.seq + 1). Older = duplicate, ignore.
+// A gap means events were missed (a customer never gets internal ones): refetch.
+export function applyLiveEvent(
+  current: { ticket: Ticket; items: ThreadItem[] },
+  e: LiveEvent,
+): { ticket: Ticket; items: ThreadItem[] } | 'ignore' | 'resync' {
+  const { ticket, items } = current
+  if (e.seq <= ticket.seq) return 'ignore'
+  if (e.seq !== ticket.seq + 1) return 'resync'
+  if (e.item?.kind === 'event' && REFETCH_EVENTS.includes(e.item.type)) return 'resync'
+  return {
+    // One change can write several events, each carrying the final ticket: keep
+    // this event's seq so the next one still applies.
+    ticket: { ...(e.ticket ?? ticket), seq: e.seq, related: ticket.related },
+    items: e.item && !items.some((i) => i.id === e.item!.id) ? [...items, e.item] : items,
+  }
+}
+
+export const matchesTab = (t: Ticket, tab: StaffTab, meId: string) => {
+  const { status, assignee } = STAFF_TABS[tab].query as TicketQuery
+  return status.includes(t.status) && (!assignee || t.assigneeId === (assignee === 'me' ? meId : null))
+}
+
+// The list is newest activity first, so a changed ticket belongs at the top of
+// page 1; other pages just drop it. Stale updates (lower seq) are ignored.
+export function upsertQueueRow(items: Ticket[], t: Ticket, belongs: boolean, firstPage: boolean) {
+  const old = items.find((i) => i.id === t.id)
+  if (old && old.seq >= t.seq) return items
+  const rest = items.filter((i) => i.id !== t.id)
+  return belongs && firstPage ? [t, ...rest] : rest
+}
+
 export type RelateMode = 'merge' | 'link'
 
 // Merge: only the requester's tickets that aren't closed (the server allows nothing else).

@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { LiveBadge } from '../components/LiveBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -78,6 +79,7 @@ export function TicketDetail() {
           )}
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={ticket.status} audience="staff" />
+            <LiveBadge />
             {ticket.allowedMoves.length > 0 && (
               <>
                 <span className="flex-1 text-xs text-fg-subtle">Move to</span>

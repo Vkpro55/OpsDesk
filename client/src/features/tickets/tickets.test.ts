@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  applyLiveEvent,
   candidatesUrl,
   createTicket,
   customerThread,
+  matchesTab,
   priorityLabel,
   rankCandidates,
   STAFF_TABS,
@@ -10,6 +12,7 @@ import {
   statusLabel,
   tabCount,
   ticketsUrl,
+  upsertQueueRow,
   type StatusCounts,
   type ThreadItem,
   type Ticket,
@@ -220,4 +223,62 @@ it('createTicket: returns the new id; INVALID_CATEGORY lands on the category fie
   const bad = await createTicket(form(fields))
   expect(bad.fieldErrors.category).toBe('Pick a category from the list.')
   expect(bad.values).toEqual(fields)
+})
+
+const live = (seq: number, status: Ticket['status'] = 'open') =>
+  ({ id: 't1', seq, status, assigneeId: null, related: { mergedInto: null, links: [] } }) as unknown as Ticket
+const note = (id: string): ThreadItem => ({
+  kind: 'message',
+  id,
+  authorId: 'a',
+  authorName: 'Neha',
+  body: 'hi',
+  visibility: 'public',
+  createdAt: '2026-12-01T09:00:00Z',
+})
+const event = (id: string, type: string): ThreadItem => ({
+  kind: 'event',
+  id,
+  type,
+  payload: {},
+  actorName: 'Neha',
+  createdAt: '2026-12-01T09:00:00Z',
+})
+
+it('live events: apply only seq + 1; older is a duplicate; a gap or a merge/link refetches', () => {
+  const current = { ticket: live(3), items: [note('m1')] }
+  expect(applyLiveEvent(current, { ticketId: 't1', seq: 3, item: note('m1') })).toBe('ignore')
+  expect(applyLiveEvent(current, { ticketId: 't1', seq: 5, item: note('m2') })).toBe('resync')
+  expect(applyLiveEvent(current, { ticketId: 't1', seq: 4, item: event('e1', 'ticket.linked') })).toBe('resync')
+
+  const next = applyLiveEvent(current, { ticketId: 't1', seq: 4, item: note('m2') })
+  expect(next).toEqual({ ticket: { ...live(3), seq: 4 }, items: [note('m1'), note('m2')] })
+})
+
+it('live events: a change with two events applies both, though each carries the final ticket', () => {
+  const final = { ...live(6, 'in_progress'), related: undefined }
+  let state = { ticket: live(4), items: [] as ThreadItem[] }
+  for (const [seq, id] of [[5, 'e1'], [6, 'e2']] as const) {
+    const next = applyLiveEvent(state, { ticketId: 't1', seq, item: event(id, 'priority.changed'), ticket: final })
+    if (typeof next === 'string') throw new Error(next)
+    state = next
+  }
+  expect(state.ticket).toMatchObject({ seq: 6, status: 'in_progress', related: live(4).related })
+  expect(state.items.map((i) => i.id)).toEqual(['e1', 'e2'])
+})
+
+it('queue rows: a matching update moves to the top of page 1; others drop out; stale ones are ignored', () => {
+  const row = (id: string, seq: number, assigneeId: string | null = null) => ({ ...live(seq), id, assigneeId }) as Ticket
+  const items = [row('a', 1), row('b', 1)]
+
+  expect(matchesTab(row('b', 2), 'unassigned', 'me')).toBe(true)
+  expect(matchesTab(row('b', 2, 'me'), 'unassigned', 'me')).toBe(false)
+  expect(matchesTab(row('b', 2, 'me'), 'mine', 'me')).toBe(true)
+  expect(matchesTab({ ...row('b', 2), status: 'resolved' }, 'all_open', 'me')).toBe(false)
+
+  expect(upsertQueueRow(items, row('b', 2), true, true).map((t) => t.id)).toEqual(['b', 'a'])
+  expect(upsertQueueRow(items, row('c', 1), true, true).map((t) => t.id)).toEqual(['c', 'a', 'b'])
+  expect(upsertQueueRow(items, row('b', 2), false, true).map((t) => t.id)).toEqual(['a'])
+  expect(upsertQueueRow(items, row('b', 2), true, false).map((t) => t.id)).toEqual(['a'])
+  expect(upsertQueueRow(items, row('b', 1), true, true)).toBe(items)
 })

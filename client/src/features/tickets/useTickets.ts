@@ -1,10 +1,16 @@
-import { useActionState, useCallback, useEffect, useState } from 'react'
+import { useActionState, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useSocketEvent, useTicketChannel } from '../../hooks/useSocket'
 import { ApiError, get, patch, post } from '../../lib/api'
 import { toFormErrors } from '../../lib/formErrors'
+import { useSession } from '../auth/session'
 import type { Member, MemberList } from '../members/members'
 import {
+  applyLiveEvent,
   candidatesUrl,
+  matchesTab,
+  upsertQueueRow,
+  type LiveEvent,
   createTicket,
   emptyNewTicket,
   emptyReply,
@@ -30,20 +36,34 @@ const fetchPage = (tab: PortalTab, cursor?: string) =>
 
 const useCounts = () => {
   const [counts, setCounts] = useState<StatusCounts>()
-  useEffect(() => {
+  const refresh = useCallback(() => {
     get<StatusCounts>('/tickets/counts').then(setCounts, () => {})
   }, [])
-  return counts
+  useEffect(refresh, [refresh])
+  return [counts, refresh] as const
 }
 
 // Previous/Next keep a stack of cursors: the top one is the page on screen.
+// queue:updated moves changed tickets in place; `fresh` marks rows that arrived live.
 export function useStaffTickets(tab: StaffTab) {
-  const counts = useCounts()
+  const [counts, refreshCounts] = useCounts()
+  const meId = useSession().session!.user.id
   const [cursors, setCursors] = useState<{ tab: StaffTab; stack: (string | undefined)[] }>({ tab, stack: [undefined] })
   const stack = cursors.tab === tab ? cursors.stack : [undefined]
   const cursor = stack.at(-1)
   const key = `${tab}|${cursor ?? ''}`
-  const [page, setPage] = useState<{ key: string } & (TicketPage | { error: true })>()
+  const [page, setPage] = useState<{ key: string; fresh?: string[] } & (TicketPage | { error: true })>()
+
+  // ponytail: one counts query per queue event; debounce if busy orgs make it chatty.
+  useSocketEvent<{ ticket: Ticket }>('queue:updated', ({ ticket }) => {
+    setPage((prev) => {
+      if (!prev || 'error' in prev || prev.key !== key) return prev
+      const items = upsertQueueRow(prev.items, ticket, matchesTab(ticket, tab, meId), !cursor)
+      const isNew = !prev.items.some((t) => t.id === ticket.id) && items.some((t) => t.id === ticket.id)
+      return { ...prev, items, fresh: isNew ? [...(prev.fresh ?? []), ticket.id] : prev.fresh }
+    })
+    refreshCounts()
+  })
 
   useEffect(() => {
     let live = true
@@ -72,7 +92,7 @@ type PageState = { tab: PortalTab } & ({ items: Ticket[]; nextCursor: string | n
 
 // No cache library yet: switching tabs refetches.
 export function useMyTickets(tab: PortalTab) {
-  const counts = useCounts()
+  const [counts] = useCounts()
   const [page, setPage] = useState<PageState>()
   const [loadingMore, setLoadingMore] = useState(false)
 
@@ -119,23 +139,48 @@ type TicketState =
   | { status: 'notFound' }
   | { status: 'error' }
 
+// Live: socket events apply on top of the REST state by seq (applyLiveEvent).
+// The ref holds the latest state for socket handlers, which run outside render.
 export function useTicket(id: string) {
   const [state, setState] = useState<TicketState>({ status: 'loading' })
+  const latest = useRef(state)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string>()
+
+  const show = useCallback((next: TicketState) => {
+    latest.current = next
+    setState(next)
+  }, [])
 
   const reload = useCallback(
     () =>
       Promise.all([get<Ticket>(`/tickets/${id}`), get<{ items: ThreadItem[] }>(`/tickets/${id}/messages`)]).then(
-        ([ticket, { items }]) => setState({ status: 'ready', ticket, items }),
-        (err) => setState({ status: err instanceof ApiError && err.status === 404 ? 'notFound' : 'error' }),
+        ([ticket, { items }]) => {
+          const cur = latest.current
+          // A socket event already moved us past this response: keep the newer state.
+          if (cur.status === 'ready' && cur.ticket.id === ticket.id && cur.ticket.seq > ticket.seq) return
+          show({ status: 'ready', ticket, items })
+        },
+        (err) => show({ status: err instanceof ApiError && err.status === 404 ? 'notFound' : 'error' }),
       ),
-    [id],
+    [id, show],
   )
 
   useEffect(() => {
     reload()
   }, [reload])
+
+  useTicketChannel<LiveEvent>(
+    id,
+    (event) => {
+      const cur = latest.current
+      if (cur.status !== 'ready' || cur.ticket.id !== id) return
+      const next = applyLiveEvent(cur, event)
+      if (next === 'resync') reload()
+      else if (next !== 'ignore') show({ status: 'ready', ...next })
+    },
+    reload,
+  )
 
   const [reply, replyAction, replying] = useActionState(async (_prev: ReplyState, form: FormData) => {
     const result = await sendReply(id, form)

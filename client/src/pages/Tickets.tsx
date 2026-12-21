@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { LiveBadge } from '../components/LiveBadge'
 import { PageHeader } from '../components/PageHeader'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
@@ -36,7 +37,7 @@ export function Tickets() {
 
   return (
     <>
-      <PageHeader title="Tickets" />
+      <PageHeader title="Tickets" actions={<LiveBadge />} />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {STRIP.map(({ label, value, tone }) => (
@@ -96,6 +97,9 @@ export function Tickets() {
                       <Link to={`/tickets/${t.id}`} className="font-medium text-fg hover:text-primary">
                         {t.subject}
                       </Link>
+                      {page.fresh?.includes(t.id) && (
+                        <span className="ml-2 rounded bg-primary-soft px-1.5 py-0.5 text-xs font-medium text-primary">New</span>
+                      )}
                       <div className="text-xs text-fg-subtle">
                         {t.requesterName ?? 'Unknown'} · {capitalize(t.category)}
                       </div>

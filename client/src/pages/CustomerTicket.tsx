@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { LiveBadge } from '../components/LiveBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button, LinkButton } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -41,6 +42,7 @@ export function CustomerTicket() {
                 #{state.ticket.number} · {capitalize(state.ticket.category)} ·{' '}
                 {priorityLabel(state.ticket.priority, 'customer')} · Opened {shortDate(state.ticket.createdAt)}
               </span>
+              <LiveBadge />
             </div>
           </header>
 

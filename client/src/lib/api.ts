@@ -17,6 +17,8 @@ export const setAccessToken = (token: string | null) => {
   accessToken = token
 }
 
+export const getAccessToken = () => accessToken
+
 // One refresh at a time: the server revokes the whole session if a refresh token is used twice.
 let refreshing: Promise<void> | null = null
 

@@ -36,4 +36,5 @@ Read before any change in `client/`. Agreed 2026-11-27.
 - Not built yet → hide it (no dead buttons): forgot password.
 - Non-form submits (e.g. Google credential) go through the same `useActionState` action: build `FormData` from the form ref, add the extra field, dispatch inside `startTransition`. One state, one pending flag.
 - Tests: vitest on pure logic (`lib/`, `features/*/actions`), stub `fetch`. No render tests unless asked.
-- Dev API: Vite proxies `/api` → `http://localhost:4000` (same origin, so the refresh cookie works).
+- Dev API: Vite proxies `/api` and `/socket.io` (websocket) → `http://localhost:4000` (same origin, so the refresh cookie works).
+- Real time: `lib/socket.ts` holds the app's one socket; components use it only through `hooks/useSocket.ts` (`useSocketConnected`, `useSocketEvent`, `useTicketChannel`). Live events merge into REST state by `seq` with pure functions in `features/tickets/tickets.ts` (`applyLiveEvent`, `upsertQueueRow`). Events are listed in `docs/socket-events.md`.
