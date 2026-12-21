@@ -73,6 +73,7 @@ export async function changeRole(id: string, role: Role) {
     );
   member.role = role;
   await member.save();
+  await disconnectUser(String(member.orgId), String(member.userId));
   return { id: member.id as string, role: member.role };
 }
 

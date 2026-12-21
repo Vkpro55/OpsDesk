@@ -10,16 +10,28 @@ io(API_URL, { transports: ['websocket'], auth: (cb) => cb({ token: getAccessToke
 
 - `auth.token` is the access JWT. Pass `auth` as a function so every reconnect sends the current token.
 - The handshake verifies the token and loads the active membership. If either fails, the client gets `connect_error` with message `UNAUTHENTICATED` and no socket is created.
-- An open socket outlives its 15-minute token. Removing a member disconnects that member's sockets in the org at once (`disconnect` reason `io server disconnect`).
+- An open socket outlives its 15-minute token. Removing a member or changing their role disconnects that member's sockets in the org at once (`disconnect` reason `io server disconnect`); on reconnect they get rooms for their current role.
 
 ## Rooms
 
-| Room | Who joins | When |
+| Room | Who joins | When | Receives |
+|---|---|---|---|
+| `user:<userId>` | every socket of that user | on connect | personal notifications |
+| `org:<orgId>:staff` | agents, managers, owners | on connect | queue and dashboard updates |
+| `ticket:<ticketId>` | anyone who may view the ticket | `ticket:join` | public replies, status, assignment |
+| `ticket:<ticketId>:agents` | staff who may view the ticket | `ticket:join` | internal notes |
+
+The client never names a room; it sends a ticket id and the server builds the room names after the same `canViewTicket` check REST uses. Customers are never put in an `:agents` room, so internal content sent only there can't reach them.
+
+## Client → server
+
+All take an acknowledgement callback. It gets `{ ok: true }` or `{ error: { code, message } }` (codes as in REST: `VALIDATION_ERROR`, `TICKET_NOT_FOUND`, `INTERNAL_ERROR`).
+
+| Event | Payload | Effect |
 |---|---|---|
-| `user:<userId>` | every socket of that user | on connect |
+| `ticket:join` | `{ ticketId, lastSeq? }` | Joins `ticket:<id>`, plus `ticket:<id>:agents` for staff. Not visible or not found → `TICKET_NOT_FOUND`, joins nothing. `lastSeq` is accepted for catch-up (not used yet). |
+| `ticket:leave` | `{ ticketId }` | Leaves both ticket rooms. |
 
-The client never names a room; the server joins it after its own checks.
-
-## Events
+## Server → client
 
 None yet.

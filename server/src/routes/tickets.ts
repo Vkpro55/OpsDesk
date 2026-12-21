@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
-import { validate } from '../middleware/validate.js';
+import { idParams, objectId, validate } from '../middleware/validate.js';
 import { VISIBILITIES } from '../models/message.js';
 import { PRIORITIES } from '../models/organization.js';
 import { TICKET_STATUSES } from '../models/ticket.js';
@@ -23,7 +23,6 @@ import {
   type NewTicket,
   type TicketEdit,
 } from '../services/tickets.js';
-import { idParams, objectId } from './members.js';
 
 const createBody = z
   .object({

@@ -1,5 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
+
+export const objectId = z.string().regex(/^[0-9a-f]{24}$/i);
+export const idParams = z.object({ id: objectId });
 
 interface Schemas {
   body?: ZodType;

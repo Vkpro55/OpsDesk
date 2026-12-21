@@ -7,6 +7,7 @@ import { config } from '../config/config.js';
 import { asyncLocalStorage } from '../middleware/requestContext.js';
 import redis from '../utils/redis.js';
 import { type SocketData, socketAuth } from './auth.js';
+import { registerRooms, userRoom } from './rooms.js';
 
 export let io:
   | Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>
@@ -27,13 +28,13 @@ export function attachSockets(httpServer: HttpServer) {
     socket.use((_event, next) =>
       asyncLocalStorage.run({ requestId: randomUUID(), ...socket.data }, next),
     );
-    void socket.join(`user:${socket.data.userId}`);
+    registerRooms(socket);
   });
   return io;
 }
 
 export async function disconnectUser(orgId: string, userId: string) {
-  const sockets = (await io?.in(`user:${userId}`).fetchSockets()) ?? [];
+  const sockets = (await io?.in(userRoom(userId)).fetchSockets()) ?? [];
   for (const s of sockets) if (s.data.orgId === orgId) s.disconnect(true);
 }
 
