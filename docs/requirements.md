@@ -222,7 +222,7 @@ opsdesk/
 - [ ] README + API docs + socket event docs
 - [ ] `tenancy-strategy.md` explaining exactly how cross-org leakage is prevented
 - [ ] Live deployment of **both** frontend and backend
-- [ ] Seed script: 3 organizations, all four roles, 1,000+ tickets
+- [x] Seed script: 3 organizations, all four roles, 1,000+ tickets
 - [ ] `explain()` output for the three heaviest queries
 - [ ] Demo video showing:
   - [ ] Real-time updates across two browser windows

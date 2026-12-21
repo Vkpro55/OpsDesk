@@ -15,6 +15,8 @@
     "start:worker": "node dist/worker.js",
     "test": "vitest run src",
     "lint": "eslint .",
+    "seed": "tsx src/scripts/seed.ts",
+    "seed:perf": "tsx src/scripts/seed.ts --perf",
     "format": "prettier --write ."
   },
   "dependencies": {
@@ -35,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@faker-js/faker": "^10.6.0",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/luxon": "^3.7.6",

@@ -191,18 +191,18 @@ const assignmentChange = (
   visibility: 'public',
 });
 
-type SlaSettings = {
+export type SlaSettings = {
   settings: { timezone: string; businessHours: Calendar['hours']; slaPolicies: (Policy & { priority: string })[] };
 };
 const SLA_FIELDS = 'settings.timezone settings.businessHours settings.slaPolicies';
 
 // ponytail: no holidays in org settings yet; add a field when the settings screen gets one.
-const calendarOf = (org: SlaSettings): Calendar => ({
+export const calendarOf = (org: SlaSettings): Calendar => ({
   timezone: org.settings.timezone,
   hours: org.settings.businessHours,
   holidays: [],
 });
-const policyFor = (org: SlaSettings, priority: string) =>
+export const policyFor = (org: SlaSettings, priority: string) =>
   org.settings.slaPolicies.find((p) => p.priority === priority)!;
 
 function assertCategory(categories: string[], category: string) {
