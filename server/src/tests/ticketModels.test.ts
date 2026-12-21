@@ -80,6 +80,26 @@ it('Org B cannot read, change or write into Org A tickets and messages', async (
   expect(stillThere.messages).toBe(1);
 });
 
+// T-002: a cursor got the plugin's orgId as an uncast string and matched nothing.
+it('a cursor sees its own org\'s tickets and none of another org\'s', async () => {
+  await asA(() => Ticket.create(newTicket(3000)));
+  await asB(() => Ticket.create(newTicket(3000)));
+  const viaCursor = (as: typeof asA) =>
+    as(async () => {
+      const numbers: number[] = [];
+      for await (const t of Ticket.find({ number: 3000 }).lean().cursor()) numbers.push(t.number);
+      return numbers;
+    });
+  expect(await viaCursor(asA)).toEqual([3000]);
+  expect(await viaCursor(asB)).toEqual([3000]);
+  const all = await asA(async () => {
+    const orgs = new Set<string>();
+    for await (const t of Ticket.find().cursor()) orgs.add(String(t.get('orgId')));
+    return [...orgs];
+  });
+  expect(all).toEqual([orgA]);
+});
+
 it('ticket numbers are unique per org, not globally', async () => {
   await asA(() => Ticket.create(newTicket(2000)));
   await expect(asA(() => Ticket.create(newTicket(2000)))).rejects.toThrow(

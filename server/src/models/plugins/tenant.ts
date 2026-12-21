@@ -24,8 +24,9 @@ export function tenantPlugin(schema: Schema): void {
     /^(find|count|update|delete|distinct)/,
     function (this: Query<unknown, unknown>) {
       if (this.getOptions().skipTenant) return;
-      const orgId = currentOrgId();
-      this.where({ orgId });
+      // An ObjectId, not the string: with a string, Query#cursor() matched
+      // nothing (mongoose@9.11.3, T-002). find/count cast it either way.
+      this.where({ orgId: new Types.ObjectId(currentOrgId()) });
       const update = this.getUpdate() as Record<
         string,
         Record<string, unknown>
