@@ -3,6 +3,7 @@ import { atLeast, useSession, type Session } from '../features/auth/session'
 import { usePresence } from '../features/presence/usePresence'
 import { canOpen, navFor } from '../features/staff/nav'
 import { AwayTracker } from './AwayTracker'
+import { HeaderSearch } from './HeaderSearch'
 import { NotificationBell } from './NotificationBell'
 import { Sidebar } from './Sidebar'
 
@@ -33,7 +34,9 @@ function Shell({ session }: { session: Session }) {
         groups={navFor(session.role)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-end gap-4 border-b border-border bg-surface px-6">
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 border-b border-border bg-surface px-6">
+          <HeaderSearch />
+          <span className="flex-1" />
           <NotificationBell />
         </header>
         <main className="flex min-w-0 flex-1 flex-col gap-6 p-8">

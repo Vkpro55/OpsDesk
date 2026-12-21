@@ -123,17 +123,6 @@ export interface TicketQuery {
   assignee?: 'me' | 'none'
 }
 
-export const STAFF_TABS = {
-  mine: { label: 'My open', query: { status: PORTAL_TABS.open, assignee: 'me' }, count: (c) => c.mine },
-  unassigned: {
-    label: 'Unassigned',
-    query: { status: PORTAL_TABS.open, assignee: 'none' },
-    count: (c) => c.unassigned,
-  },
-  all_open: { label: 'All open', query: { status: PORTAL_TABS.open }, count: (c) => tabCount(c, 'open') },
-} satisfies Record<string, { label: string; query: TicketQuery; count: (c: StatusCounts) => number }>
-
-export type StaffTab = keyof typeof STAFF_TABS
 
 export const ticketsUrl = ({ status, assignee }: TicketQuery, cursor?: string) =>
   `/tickets?${new URLSearchParams({ status: status.join(','), ...(assignee && { assignee }), ...(cursor && { cursor }) })}`
@@ -209,16 +198,14 @@ export function applyReplay(current: Live, ack: JoinAck): (Live & { missed: numb
   return { ...next, missed }
 }
 
-export const matchesTab = (t: Ticket, tab: StaffTab, meId: string) => {
-  const { status, assignee } = STAFF_TABS[tab].query as TicketQuery
-  return status.includes(t.status) && (!assignee || t.assigneeId === (assignee === 'me' ? meId : null))
-}
 
 // The list is newest activity first, so a changed ticket belongs at the top of
 // page 1; other pages just drop it. Stale updates (lower seq) are ignored.
-export function upsertQueueRow(items: Ticket[], t: Ticket, belongs: boolean, firstPage: boolean) {
+// belongs null (search results, ranked by the server): update the row where it is.
+export function upsertQueueRow(items: Ticket[], t: Ticket, belongs: boolean | null, firstPage: boolean) {
   const old = items.find((i) => i.id === t.id)
   if (old && old.seq >= t.seq) return items
+  if (belongs === null) return items.map((i) => (i.id === t.id ? t : i))
   const rest = items.filter((i) => i.id !== t.id)
   return belongs && firstPage ? [t, ...rest] : rest
 }

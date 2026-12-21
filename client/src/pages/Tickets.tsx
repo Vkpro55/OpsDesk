@@ -1,14 +1,18 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { FilterBar } from '../components/FilterBar'
 import { LiveBadge } from '../components/LiveBadge'
 import { PageHeader } from '../components/PageHeader'
 import { SlaBadge } from '../components/SlaBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
+import { Dropdown } from '../components/ui/Dropdown'
+import { Input } from '../components/ui/Input'
 import { Tabs } from '../components/ui/Tabs'
-import { priorityLabel, STAFF_TABS, type Priority, type StaffTab, type StatusCounts } from '../features/tickets/tickets'
-import { useStaffTickets, useTicketExport } from '../features/tickets/useTickets'
+import { useSession } from '../features/auth/session'
+import { builtInViews, DEFAULT_FILTERS, filtersFrom, list, pageSearch, sameFilters, type Filters } from '../features/tickets/filters'
+import { priorityLabel, type Priority, type Status, type StatusCounts, type TicketQuery } from '../features/tickets/tickets'
+import { deleteView, useSaveView, useStaff, useStaffTickets, useTicketExport } from '../features/tickets/useTickets'
 import { capitalize, timeAgo } from '../lib/format'
 import { cn } from '../lib/cn'
 
@@ -31,10 +35,40 @@ const PRIORITY_TONE: Record<Priority, string> = {
 const th = 'border-b border-border p-3 text-left text-xs font-medium text-fg-subtle'
 const td = 'border-b border-border p-3'
 
+// Filters live in the URL. A bare /tickets opens All open; "?all" means no filters.
 export function Tickets() {
-  const [tab, setTab] = useState<StaffTab>('all_open')
-  const { counts, page, pageNumber, next, previous } = useStaffTickets(tab)
+  const [params] = useSearchParams()
+  if (!params.size) return <Navigate to={pageSearch(DEFAULT_FILTERS)} replace />
+  return <Queue filters={filtersFrom(params)} />
+}
+
+function SaveViewForm({ filters, onSaved }: { filters: Filters; onSaved: () => void }) {
+  const [state, action, pending] = useSaveView(filters, onSaved)
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <Input label="View name" name="name" required maxLength={40} error={state.error} />
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Saving…' : 'Save view'}
+      </Button>
+    </form>
+  )
+}
+
+function Queue({ filters }: { filters: Filters }) {
+  const navigate = useNavigate()
+  const { session } = useSession()
+  const meId = session!.user.id
+  const staff = useStaff()
+  const { counts, views, refreshViews, page, pageNumber, next, previous } = useStaffTickets(filters)
   const [exporting, startExport] = useTicketExport()
+  const setFilters = (f: Filters) => navigate({ search: pageSearch(f) })
+
+  const tabs = [...builtInViews(counts), ...(views ?? []).map((v) => ({ ...v, id: `view:${v.id}` }))]
+  const active = tabs.find((t) => sameFilters(t.filters, filters))
+  const savedId = active?.id.startsWith('view:') ? active.id.slice(5) : null
+  // ponytail: the CSV export takes status and me/none assignee only; the other filters aren't applied to it.
+  const exportQuery: TicketQuery = { status: list(filters.status) as Status[] }
+  if (filters.assignee === 'me' || filters.assignee === 'none') exportQuery.assignee = filters.assignee
 
   return (
     <>
@@ -46,7 +80,7 @@ export function Tickets() {
             <Button
               variant="secondary"
               disabled={exporting === 'sending'}
-              onClick={() => startExport(STAFF_TABS[tab].query)}
+              onClick={() => startExport(exportQuery)}
               className="max-sm:hidden"
             >
               {exporting === 'sending' ? 'Starting export…' : 'Export CSV'}
@@ -55,7 +89,7 @@ export function Tickets() {
         }
       />
       <p role="status" className="-mt-4 text-sm text-fg-muted empty:hidden">
-        {exporting === 'started' && `Exporting ${STAFF_TABS[tab].label.toLowerCase()} tickets. The bell will tell you when the CSV is ready.`}
+        {exporting === 'started' && 'Exporting tickets. The bell will tell you when the CSV is ready.'}
         {exporting === 'failed' && "Couldn't start the export. Please try again."}
       </p>
 
@@ -68,18 +102,39 @@ export function Tickets() {
         ))}
       </div>
 
-      {counts && (
-        <Tabs
-          label="Queue"
-          active={tab}
-          onChange={setTab}
-          tabs={(Object.keys(STAFF_TABS) as StaffTab[]).map((id) => ({
-            id,
-            label: STAFF_TABS[id].label,
-            count: STAFF_TABS[id].count(counts),
-          }))}
-        />
-      )}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-x-2 border-b border-border">
+          <div className="-mb-px">
+            <Tabs
+              label="Views"
+              active={active?.id ?? ''}
+              onChange={(id) => setFilters(tabs.find((t) => t.id === id)!.filters)}
+              tabs={tabs.map((t) => ({ id: t.id, label: t.name, count: t.count ?? undefined }))}
+            />
+          </div>
+          <Dropdown label="Save view" button="+ Save view" buttonClassName="h-10 px-3 text-label font-medium text-primary hover:text-primary-hover">
+            {(close) => (
+              <SaveViewForm
+                filters={filters}
+                onSaved={() => {
+                  refreshViews()
+                  close()
+                }}
+              />
+            )}
+          </Dropdown>
+          {savedId && (
+            <button
+              type="button"
+              onClick={() => deleteView(savedId).then(refreshViews, refreshViews)}
+              className="h-10 px-3 text-label font-medium text-fg-muted hover:text-danger-fg"
+            >
+              Delete view
+            </button>
+          )}
+        </div>
+        <FilterBar filters={filters} onChange={setFilters} staff={staff} categories={session!.org.categories} meId={meId} />
+      </div>
 
       {!page && (
         <p role="status" className="text-sm text-fg-subtle">
@@ -106,7 +161,7 @@ export function Tickets() {
                 {page.items.length === 0 && (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-fg-muted">
-                      No tickets here.
+                      No tickets match these filters.
                     </td>
                   </tr>
                 )}
@@ -146,7 +201,7 @@ export function Tickets() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="flex-1 text-xs text-fg-subtle">Page {pageNumber} · sorted by last update</span>
+            <span className="flex-1 text-xs text-fg-subtle">Page {pageNumber} · {filters.q ? 'best match first' : 'sorted by last update'}</span>
             <Button variant="secondary" onClick={previous} disabled={!previous}>
               Previous
             </Button>

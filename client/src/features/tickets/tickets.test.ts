@@ -5,10 +5,8 @@ import {
   candidatesUrl,
   createTicket,
   customerThread,
-  matchesTab,
   priorityLabel,
   rankCandidates,
-  STAFF_TABS,
   staffThread,
   statusLabel,
   tabCount,
@@ -50,17 +48,10 @@ it('tab counts: Open + Resolved = All', () => {
   expect(tabCount(counts, 'open')).toBe(4)
   expect(tabCount(counts, 'resolved')).toBe(5)
   expect(tabCount(counts, 'all')).toBe(9)
-  expect(STAFF_TABS.all_open.count(counts)).toBe(4)
-  expect(STAFF_TABS.mine.count(counts)).toBe(1)
 })
 
-it('staff queue URLs: open statuses, optional assignee and cursor', () => {
-  expect(ticketsUrl(STAFF_TABS.unassigned.query)).toBe(
-    '/tickets?status=open%2Cin_progress%2Cwaiting_on_customer&assignee=none',
-  )
-  expect(ticketsUrl(STAFF_TABS.all_open.query, 'c1')).toBe(
-    '/tickets?status=open%2Cin_progress%2Cwaiting_on_customer&cursor=c1',
-  )
+it('portal URLs: statuses and cursor', () => {
+  expect(ticketsUrl({ status: ['open', 'in_progress'] }, 'c1')).toBe('/tickets?status=open%2Cin_progress&cursor=c1')
 })
 
 it('staffThread: notes are marked, the requester is "Customer", status lines say who moved it', () => {
@@ -279,16 +270,13 @@ it('queue rows: a matching update moves to the top of page 1; others drop out; s
   const row = (id: string, seq: number, assigneeId: string | null = null) => ({ ...live(seq), id, assigneeId }) as Ticket
   const items = [row('a', 1), row('b', 1)]
 
-  expect(matchesTab(row('b', 2), 'unassigned', 'me')).toBe(true)
-  expect(matchesTab(row('b', 2, 'me'), 'unassigned', 'me')).toBe(false)
-  expect(matchesTab(row('b', 2, 'me'), 'mine', 'me')).toBe(true)
-  expect(matchesTab({ ...row('b', 2), status: 'resolved' }, 'all_open', 'me')).toBe(false)
-
   expect(upsertQueueRow(items, row('b', 2), true, true).map((t) => t.id)).toEqual(['b', 'a'])
   expect(upsertQueueRow(items, row('c', 1), true, true).map((t) => t.id)).toEqual(['c', 'a', 'b'])
   expect(upsertQueueRow(items, row('b', 2), false, true).map((t) => t.id)).toEqual(['a'])
   expect(upsertQueueRow(items, row('b', 2), true, false).map((t) => t.id)).toEqual(['a'])
   expect(upsertQueueRow(items, row('b', 1), true, true)).toBe(items)
+  expect(upsertQueueRow(items, row('b', 2), null, true).map((t) => [t.id, t.seq])).toEqual([['a', 1], ['b', 2]])
+  expect(upsertQueueRow(items, row('c', 1), null, true)).toEqual(items)
 })
 
 it('replay: applies the server list in order, accepts its gaps, ends at the server seq', () => {

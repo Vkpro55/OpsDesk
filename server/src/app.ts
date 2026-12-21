@@ -14,6 +14,7 @@ import { orgRouter } from './routes/org.js';
 import { reportsRouter } from './routes/reports.js';
 import { slaRouter } from './routes/sla.js';
 import { ticketsRouter } from './routes/tickets.js';
+import { viewsRouter } from './routes/views.js';
 
 const app = express();
 app.use(requestContext);
@@ -30,6 +31,7 @@ app.use('/api/v1/tickets', ticketsRouter);
 app.use('/api/v1/reports', reportsRouter);
 app.use('/api/v1/admin', adminRouter);
 app.use('/api/v1/sla', slaRouter);
+app.use('/api/v1/views', viewsRouter);
 if (config.nodeEnv !== 'production') app.use('/api/v1/dev', devRouter);
 
 app.use(notFound);

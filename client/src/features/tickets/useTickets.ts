@@ -1,7 +1,7 @@
 import { useActionState, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useOnReconnect, useSocketEvent, useTicketChannel } from '../../hooks/useSocket'
-import { ApiError, get, patch, post } from '../../lib/api'
+import { ApiError, del, get, patch, post } from '../../lib/api'
 import { toFormErrors } from '../../lib/formErrors'
 import { useSession } from '../auth/session'
 import {
@@ -9,7 +9,6 @@ import {
   applyLiveEvent,
   applyReplay,
   candidatesUrl,
-  matchesTab,
   upsertQueueRow,
   type AttachmentUpdate,
   type JoinAck,
@@ -20,13 +19,11 @@ import {
   PORTAL_TABS,
   requestExport,
   sendReply,
-  STAFF_TABS,
   ticketsUrl,
   type NewTicketState,
   type PortalTab,
   type RelateMode,
   type ReplyState,
-  type StaffTab,
   type Status,
   type StatusCounts,
   type ThreadItem,
@@ -35,6 +32,7 @@ import {
   type TicketPage,
   type TicketQuery,
 } from './tickets'
+import { matchesFilters, queueUrl, type Filters, type View } from './filters'
 
 const fetchPage = (tab: PortalTab, cursor?: string) =>
   get<TicketPage>(ticketsUrl({ status: PORTAL_TABS[tab] }, cursor))
@@ -50,24 +48,32 @@ const useCounts = () => {
 
 // Previous/Next keep a stack of cursors: the top one is the page on screen.
 // queue:updated moves changed tickets in place; `fresh` marks rows that arrived live.
-export function useStaffTickets(tab: StaffTab) {
+// Saved views come with their counts; both refresh with the counts.
+export function useStaffTickets(filters: Filters) {
   const [counts, refreshCounts] = useCounts()
+  const [views, setViews] = useState<View[]>()
+  const refreshViews = useCallback(() => {
+    get<{ items: View[] }>('/views').then((r) => setViews(r.items), () => {})
+  }, [])
+  useEffect(refreshViews, [refreshViews])
   const meId = useSession().session!.user.id
-  const [cursors, setCursors] = useState<{ tab: StaffTab; stack: (string | undefined)[] }>({ tab, stack: [undefined] })
-  const stack = cursors.tab === tab ? cursors.stack : [undefined]
+  const url = queueUrl(filters)
+  const [cursors, setCursors] = useState<{ url: string; stack: (string | undefined)[] }>({ url, stack: [undefined] })
+  const stack = cursors.url === url ? cursors.stack : [undefined]
   const cursor = stack.at(-1)
-  const key = `${tab}|${cursor ?? ''}`
+  const key = `${url}|${cursor ?? ''}`
   const [page, setPage] = useState<{ key: string; fresh?: string[] } & (TicketPage | { error: true })>()
 
-  // ponytail: one counts query per queue event; debounce if busy orgs make it chatty.
+  // ponytail: counts + one count per saved view on every queue event; debounce if busy orgs make it chatty.
   useSocketEvent<{ ticket: Ticket }>('queue:updated', ({ ticket }) => {
     setPage((prev) => {
       if (!prev || 'error' in prev || prev.key !== key) return prev
-      const items = upsertQueueRow(prev.items, ticket, matchesTab(ticket, tab, meId), !cursor)
+      const items = upsertQueueRow(prev.items, ticket, matchesFilters(ticket, filters, meId), !cursor)
       const isNew = !prev.items.some((t) => t.id === ticket.id) && items.some((t) => t.id === ticket.id)
       return { ...prev, items, fresh: isNew ? [...(prev.fresh ?? []), ticket.id] : prev.fresh }
     })
     refreshCounts()
+    refreshViews()
   })
 
   // Bumped after a reconnect, to refetch what queue events were missed.
@@ -75,30 +81,54 @@ export function useStaffTickets(tab: StaffTab) {
   useOnReconnect(() => {
     setVersion((v) => v + 1)
     refreshCounts()
+    refreshViews()
   })
 
   useEffect(() => {
     let live = true
-    get<TicketPage>(ticketsUrl(STAFF_TABS[tab].query, cursor)).then(
-      (p) => live && setPage({ key: `${tab}|${cursor ?? ''}`, ...p }),
-      () => live && setPage({ key: `${tab}|${cursor ?? ''}`, error: true }),
+    const key = `${url}|${cursor ?? ''}`
+    get<TicketPage>(cursor ? `${url}&${new URLSearchParams({ cursor })}` : url).then(
+      (p) => live && setPage({ key, ...p }),
+      () => live && setPage({ key, error: true }),
     )
     return () => {
       live = false
     }
-  }, [tab, cursor, version])
+  }, [url, cursor, version])
 
   const current = page?.key === key ? page : undefined
   const nextCursor = current && 'items' in current ? current.nextCursor : null
 
   return {
     counts,
+    views,
+    refreshViews,
     page: current,
     pageNumber: stack.length,
-    next: nextCursor ? () => setCursors({ tab, stack: [...stack, nextCursor] }) : undefined,
-    previous: stack.length > 1 ? () => setCursors({ tab, stack: stack.slice(0, -1) }) : undefined,
+    next: nextCursor ? () => setCursors({ url, stack: [...stack, nextCursor] }) : undefined,
+    previous: stack.length > 1 ? () => setCursors({ url, stack: stack.slice(0, -1) }) : undefined,
   }
 }
+
+export interface SaveViewState {
+  error?: string
+  saved?: View
+}
+
+// "+ Save view": the current filters under a name.
+export function useSaveView(filters: Filters, onSaved: () => void) {
+  return useActionState(async (_prev: SaveViewState, form: FormData): Promise<SaveViewState> => {
+    try {
+      const saved = await post<View>('/views', { name: String(form.get('name') ?? ''), filters })
+      onSaved()
+      return { saved }
+    } catch (err) {
+      return { error: err instanceof ApiError && err.status === 409 ? err.message : "Couldn't save the view. Please try again." }
+    }
+  }, {})
+}
+
+export const deleteView = (id: string) => del(`/views/${id}`)
 
 type PageState = { tab: PortalTab } & ({ items: Ticket[]; nextCursor: string | null } | { error: true })
 

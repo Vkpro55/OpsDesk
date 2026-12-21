@@ -84,6 +84,14 @@ Automatic moves on a **public** reply: customer on `waiting_on_customer` → `in
 
 Attachment: `{ id, name, contentType, size, status }`. `status` starts `processing`; an `attachment-processing` job reads the file's first bytes and sets `ready`, or `rejected` (and deletes the file) when they don't match the type its extension claims. The result is pushed as `attachment:updated` (see socket-events.md). Files on internal notes follow the note: customers never see or download them.
 
+## Saved views (agent and above, own only)
+A view is a name plus the ticket list's filters, stored as the same strings `GET /tickets` takes in its query string. Each user sees and deletes only their own.
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/views` | – | `{ items: [{ id, name, filters, count }] }`, oldest first. `count`: tickets matching the view now (`null` if its filters no longer parse) |
+| POST | `/views` | `{ name, filters }` | 201 `{ id, name, filters }`. `name` 1–40 chars; `filters` keys `status, priority, assignee, requester, category, tags, createdFrom, createdTo, slaState, q` with string values the list accepts, else 400. `409 VIEW_NAME_TAKEN` (same name, same user), `409 TOO_MANY_VIEWS` (20 per user) |
+| DELETE | `/views/:id` | – | 204. `404 VIEW_NOT_FOUND` if missing or someone else's |
+
 ## Notifications (any member, own only)
 The user comes from the token; nobody can read or mark another user's notifications. Created after the ticket change commits, also sent live as `notification:created` (see socket-events.md). Deleted after 30 days (TTL).
 

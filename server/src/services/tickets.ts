@@ -686,8 +686,9 @@ async function ticketIdsFromMessages(q: string, me: Viewer) {
   return hits.map((m) => String(m.ticketId));
 }
 
-export async function listTickets(f: TicketFilters) {
-  const me = viewer();
+// The Mongo filter for a list's filters, from parsed values only. With q, also the
+// matching ids in rank order. Shared by the list and saved-view counts.
+export async function ticketFilter(f: Omit<TicketFilters, 'cursor' | 'limit' | 'sort'>, me = viewer()) {
   const and: QueryFilter<TicketDoc>[] = [];
   const base: QueryFilter<TicketDoc> = {};
   if (me.role === 'customer') base.requesterId = me.userId;
@@ -719,6 +720,17 @@ export async function listTickets(f: TicketFilters) {
     ranked = [...new Set([...hits.map((t) => String(t._id)), ...fromMessages])].slice(0, SEARCH_TICKETS);
     base._id = { $in: ranked.map((id) => new Types.ObjectId(id)) };
   }
+  return { and, filter, ranked };
+}
+
+export async function countFiltered(f: Omit<TicketFilters, 'cursor' | 'limit' | 'sort'>) {
+  const { filter } = await ticketFilter(f);
+  return Ticket.countDocuments(filter());
+}
+
+export async function listTickets(f: TicketFilters) {
+  const me = viewer();
+  const { and, filter, ranked } = await ticketFilter(f, me);
 
   const byRelevance = Boolean(f.q) && f.sort !== 'updated';
   const offset = byRelevance && f.cursor && !f.cursor.includes('_') ? Number(f.cursor) : 0;

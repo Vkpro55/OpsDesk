@@ -48,15 +48,10 @@ const instant = z.iso
   .transform((s) => new Date(s))
   .optional();
 
-// The parsed object is the only input to the Mongo query (no req.query pass-through).
-const listQuery = z
+// List filters. The parsed object is the only input to the Mongo query (no req.query pass-through).
+// Saved views store the same keys as strings.
+export const ticketFilterQuery = z
   .object({
-    // updatedAt-ms_id for sort=updated; a plain offset for sort=relevance.
-    cursor: z
-      .string()
-      .regex(/^(\d{1,15}_[0-9a-f]{24}|\d{1,4})$/i, 'Invalid cursor.')
-      .optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(25),
     status: csv(z.enum(TICKET_STATUSES)),
     priority: csv(z.enum(PRIORITIES)),
     assignee: z.union([z.enum(['me', 'none']), objectId]).optional(),
@@ -67,6 +62,17 @@ const listQuery = z
     createdTo: instant,
     slaState: z.enum(['at_risk', 'breached']).optional(),
     q: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict();
+
+const listQuery = ticketFilterQuery
+  .extend({
+    // updatedAt-ms_id for sort=updated; a plain offset for sort=relevance.
+    cursor: z
+      .string()
+      .regex(/^(\d{1,15}_[0-9a-f]{24}|\d{1,4})$/i, 'Invalid cursor.')
+      .optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
     sort: z.enum(['relevance', 'updated']).optional(),
   })
   .strict();
