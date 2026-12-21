@@ -5,8 +5,10 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# Runs as a non-root user, like the old `serve` image.
-FROM nginxinc/nginx-unprivileged:alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+FROM node:24-alpine
+RUN npm install -g serve
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+USER node
 EXPOSE 3000
+CMD ["serve", "-s", "dist", "-l", "3000"]
