@@ -12,6 +12,7 @@ import { PresenceDot } from '../components/PresenceDot'
 import { typingText, type Typer, type TypingChannel } from '../features/presence/presence'
 import { usePresence, useTyping, useViewers } from '../features/presence/usePresence'
 import {
+  findMentions,
   PRIORITIES,
   type RelateMode,
   staffThread,
@@ -21,7 +22,7 @@ import {
   type Ticket,
   type TicketEdit,
 } from '../features/tickets/tickets'
-import { useAssignees, useTicket } from '../features/tickets/useTickets'
+import { type StaffMember, useStaff, useTicket } from '../features/tickets/useTickets'
 import { capitalize, dateTime, initials, messageTime } from '../lib/format'
 import { cn } from '../lib/cn'
 
@@ -30,7 +31,7 @@ export function TicketDetail() {
   const { state, missed, reply, replyAction, replying, move, assign, edit, relate, busy, actionError } = useTicket(id!)
   const session = useSession().session!
   const canReassign = atLeast(session.role, 'manager')
-  const staff = useAssignees(canReassign)
+  const staff = useStaff()
   const [dialog, setDialog] = useState<RelateMode | null>(null)
   const { typers, notify } = useTyping(id!, session.user.id)
   const viewers = useViewers(id!).filter((v) => v.userId !== session.user.id)
@@ -160,6 +161,7 @@ export function TicketDetail() {
               action={replyAction}
               pending={replying}
               onTyping={notify}
+              staff={staff}
             />
           </>
         )}
@@ -241,6 +243,7 @@ interface ComposerProps {
   action: (form: FormData) => void
   pending: boolean
   onTyping: (channel: TypingChannel) => void
+  staff: StaffMember[]
 }
 
 function TypingLines({ typers }: { typers: Typer[] }) {
@@ -256,7 +259,7 @@ function TypingLines({ typers }: { typers: Typer[] }) {
 
 // Posting a note as a public reply is the worst bug this screen can have, so the
 // note mode changes the whole box: yellow, its own label and its own button text.
-function Composer({ requester, reply, action, pending, onTyping }: ComposerProps) {
+function Composer({ requester, reply, action, pending, onTyping, staff }: ComposerProps) {
   const [mode, setMode] = useState<'public' | 'internal'>('public')
   const note = mode === 'internal'
   const textId = useId()
@@ -278,7 +281,10 @@ function Composer({ requester, reply, action, pending, onTyping }: ComposerProps
 
   return (
     <form
-      action={action}
+      action={(form) => {
+        if (note) for (const id of findMentions(String(form.get('body') ?? ''), staff)) form.append('mentions', id)
+        action(form)
+      }}
       className={cn(
         'mx-8 mb-6 flex flex-col rounded-lg border',
         note ? 'border-warn-border bg-warn-bg' : 'border-border-input bg-surface',
@@ -300,7 +306,7 @@ function Composer({ requester, reply, action, pending, onTyping }: ComposerProps
         maxLength={10_000}
         defaultValue={reply.body}
         onInput={() => onTyping(mode)}
-        placeholder={note ? 'Write a note only your team can see…' : `Reply to ${requester}…`}
+        placeholder={note ? 'Write a note only your team can see… Type @Name to notify a teammate.' : `Reply to ${requester}…`}
         className="resize-none bg-transparent px-4 py-3 text-base"
       />
       <div className="flex items-center gap-2 border-t border-border px-3 py-2">

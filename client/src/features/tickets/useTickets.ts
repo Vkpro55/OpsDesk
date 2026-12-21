@@ -4,7 +4,6 @@ import { useOnReconnect, useSocketEvent, useTicketChannel } from '../../hooks/us
 import { ApiError, get, patch, post } from '../../lib/api'
 import { toFormErrors } from '../../lib/formErrors'
 import { useSession } from '../auth/session'
-import type { Member, MemberList } from '../members/members'
 import {
   applyLiveEvent,
   applyReplay,
@@ -274,16 +273,16 @@ export function useCandidates(requesterId: string, mode: RelateMode) {
   return page?.key === key ? page : undefined
 }
 
-// Who a manager can pick in the assignee dropdown. GET /members is manager-only,
-// so agents skip the fetch and only get "Assign to me" / "Unassign".
-export function useAssignees(canReassign: boolean) {
-  const [staff, setStaff] = useState<Pick<Member, 'userId' | 'name'>[]>([])
+export interface StaffMember {
+  userId: string
+  name: string
+}
+
+// Active staff: managers pick assignees from it, everyone @mentions from it.
+export function useStaff() {
+  const [staff, setStaff] = useState<StaffMember[]>([])
   useEffect(() => {
-    if (!canReassign) return
-    get<MemberList>('/members').then(
-      ({ members }) => setStaff(members.filter((m) => m.role !== 'customer' && m.status === 'active')),
-      () => {},
-    )
-  }, [canReassign])
+    get<{ staff: StaffMember[] }>('/members/staff').then((res) => setStaff(res.staff), () => {})
+  }, [])
   return staff
 }

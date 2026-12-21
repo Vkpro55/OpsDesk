@@ -10,8 +10,8 @@ Read before any change in `client/`. Agreed 2026-11-27.
 ## Design system (`client/src/index.css`)
 - Tailwind v4 `@theme`. Default palette is disabled (`--color-*: initial`): only semantic tokens exist, so `bg-indigo-600` won't compile. Need a new color → add a token.
 - Colors are exact design hexes (Tailwind v4's own palette differs from the design).
-- Tokens: `primary`, `primary-hover`, `primary-soft`, `on-primary`, `fg`, `fg-muted`, `fg-subtle`, `fg-disabled`, `border`, `border-strong`, `border-input`, `surface`, `canvas`, `danger`, `danger-fg`, badge tones `info|progress|neutral|ok|warn|bad` as `-bg`/`-fg`, plus `warn-border` (internal notes).
-- Custom type: `text-label` (13/18), `text-overline` (11/16). Shadow: `shadow-card`.
+- Tokens: `primary`, `primary-hover`, `primary-soft`, `on-primary`, `fg`, `fg-muted`, `fg-subtle`, `fg-disabled`, `border`, `border-strong`, `border-input`, `surface`, `canvas`, `danger`, `danger-fg`, badge tones `info|progress|neutral|ok|warn|bad` as `-bg`/`-fg`, plus `warn-border` (internal notes), `warn-dot` and `info-dot` (notification dots).
+- Custom type: `text-label` (13/18), `text-overline` (11/16). Shadows: `shadow-card`, `shadow-popover` (notification panel).
 - Spacing, radius, other text sizes: Tailwind defaults (they already match the design). Don't redefine.
 - Focus ring is global in `@layer base`. Don't add per-component focus styles.
 
@@ -37,4 +37,5 @@ Read before any change in `client/`. Agreed 2026-11-27.
 - Non-form submits (e.g. Google credential) go through the same `useActionState` action: build `FormData` from the form ref, add the extra field, dispatch inside `startTransition`. One state, one pending flag.
 - Tests: vitest on pure logic (`lib/`, `features/*/actions`), stub `fetch`. No render tests unless asked.
 - Dev API: Vite proxies `/api` and `/socket.io` (websocket) → `http://localhost:4000` (same origin, so the refresh cookie works).
+- Staff header: `StaffLayout` has a sticky top bar with `NotificationBell` (a native `popover`: the browser does Escape, outside click and the top layer). Notes turn `@Full Name` into `mentions` with `findMentions` against `GET /members/staff`.
 - Real time: `lib/socket.ts` holds the app's one socket; components use it only through `hooks/useSocket.ts` (`useSocketConnected`, `useSocketEvent`, `useTicketChannel`). Live events merge into REST state by `seq` with pure functions in `features/tickets/tickets.ts` (`applyLiveEvent`, `upsertQueueRow`). Events are listed in `docs/socket-events.md`.

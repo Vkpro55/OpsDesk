@@ -3,6 +3,7 @@ import { atLeast, useSession, type Session } from '../features/auth/session'
 import { usePresence } from '../features/presence/usePresence'
 import { canOpen, navFor } from '../features/staff/nav'
 import { AwayTracker } from './AwayTracker'
+import { NotificationBell } from './NotificationBell'
 import { Sidebar } from './Sidebar'
 
 export function StaffLayout() {
@@ -31,9 +32,14 @@ function Shell({ session }: { session: Session }) {
         status={presenceOf(session.user.id)}
         groups={navFor(session.role)}
       />
-      <main className="flex min-w-0 flex-1 flex-col gap-6 p-8">
-        <Outlet />
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-end gap-4 border-b border-border bg-surface px-6">
+          <NotificationBell />
+        </header>
+        <main className="flex min-w-0 flex-1 flex-col gap-6 p-8">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }

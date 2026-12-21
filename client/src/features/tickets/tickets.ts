@@ -349,10 +349,27 @@ export const emptyReply: ReplyState = { fieldErrors: {} }
 export async function sendReply(ticketId: string, form: FormData): Promise<ReplyState> {
   const body = text(form, 'body')
   const visibility = text(form, 'visibility') || 'public'
+  const mentions = form.getAll('mentions').map(String)
   try {
-    await post(`/tickets/${ticketId}/messages`, { body, visibility })
+    await post(`/tickets/${ticketId}/messages`, { body, visibility, ...(mentions.length > 0 && { mentions }) })
     return { fieldErrors: {} }
   } catch (err) {
     return { ...toFormErrors(err), body }
   }
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// "@Rahul Kumar" in a note means Rahul's id. Longer names are matched first and
+// blanked out, so "@Raj Kumar" isn't also read as "@Raj".
+export function findMentions(body: string, staff: { userId: string; name: string }[]) {
+  let text = body
+  const ids: string[] = []
+  for (const s of [...staff].sort((a, b) => b.name.length - a.name.length)) {
+    const tag = new RegExp(`@${escapeRegExp(s.name)}(?![\\p{L}\\p{N}])`, 'giu')
+    const next = text.replace(tag, (m) => ' '.repeat(m.length))
+    if (next !== text) ids.push(s.userId)
+    text = next
+  }
+  return ids
 }
