@@ -1,0 +1,241 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "opsdesk_perf.tickets",
+    "parsedQuery": {
+      "$and": [
+        {
+          "sla.resolution.dueAt": {
+            "$lte": "2026-12-21T15:38:05.634Z"
+          }
+        },
+        {
+          "sla.resolution.warnAt": {
+            "$lte": "2026-12-21T15:38:05.634Z"
+          }
+        },
+        {
+          "sla.resolution.state": {
+            "$in": [
+              "at_risk",
+              "on_track"
+            ]
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "AD9BC036",
+    "planCacheShapeHash": "AD9BC036",
+    "planCacheKey": "A6127859",
+    "optimizationTimeMillis": 0,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "limitAmount": 500,
+      "inputStage": {
+        "stage": "PROJECTION_SIMPLE",
+        "transformBy": {
+          "_id": 1,
+          "orgId": 1
+        },
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "sla.resolution.dueAt": {
+              "$lte": "2026-12-21T15:38:05.634Z"
+            }
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "sla.resolution.state": 1,
+              "sla.resolution.warnAt": 1
+            },
+            "indexName": "sla.resolution.state_1_sla.resolution.warnAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "sla.resolution.state": [],
+              "sla.resolution.warnAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "sla.resolution.state": [
+                "[\"at_risk\", \"at_risk\"]",
+                "[\"on_track\", \"on_track\"]"
+              ],
+              "sla.resolution.warnAt": [
+                "[new Date(-9223372036854775808), new Date(1797867485634)]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "rejectedPlans": []
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": 13,
+    "executionTimeMillis": 7,
+    "totalKeysExamined": 1749,
+    "totalDocsExamined": 1747,
+    "executionStages": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "nReturned": 13,
+      "executionTimeMillisEstimate": 4,
+      "works": 1749,
+      "advanced": 13,
+      "needTime": 1735,
+      "needYield": 0,
+      "saveState": 0,
+      "restoreState": 0,
+      "isEOF": 1,
+      "limitAmount": 500,
+      "inputStage": {
+        "stage": "PROJECTION_SIMPLE",
+        "nReturned": 13,
+        "executionTimeMillisEstimate": 4,
+        "works": 1749,
+        "advanced": 13,
+        "needTime": 1735,
+        "needYield": 0,
+        "saveState": 0,
+        "restoreState": 0,
+        "isEOF": 1,
+        "transformBy": {
+          "_id": 1,
+          "orgId": 1
+        },
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "sla.resolution.dueAt": {
+              "$lte": "2026-12-21T15:38:05.634Z"
+            }
+          },
+          "nReturned": 13,
+          "executionTimeMillisEstimate": 4,
+          "works": 1749,
+          "advanced": 13,
+          "needTime": 1735,
+          "needYield": 0,
+          "saveState": 0,
+          "restoreState": 0,
+          "isEOF": 1,
+          "docsExamined": 1747,
+          "alreadyHasObj": 0,
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nReturned": 1747,
+            "executionTimeMillisEstimate": 4,
+            "works": 1749,
+            "advanced": 1747,
+            "needTime": 1,
+            "needYield": 0,
+            "saveState": 0,
+            "restoreState": 0,
+            "isEOF": 1,
+            "keyPattern": {
+              "sla.resolution.state": 1,
+              "sla.resolution.warnAt": 1
+            },
+            "indexName": "sla.resolution.state_1_sla.resolution.warnAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "sla.resolution.state": [],
+              "sla.resolution.warnAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "sla.resolution.state": [
+                "[\"at_risk\", \"at_risk\"]",
+                "[\"on_track\", \"on_track\"]"
+              ],
+              "sla.resolution.warnAt": [
+                "[new Date(-9223372036854775808), new Date(1797867485634)]"
+              ]
+            },
+            "keysExamined": 1749,
+            "seeks": 2,
+            "dupsTested": 0,
+            "dupsDropped": 0
+          }
+        }
+      }
+    },
+    "allPlansExecution": []
+  },
+  "queryShapeHash": "6F024CC937EDF53FB2539551B1F2BB0CD65B977D54A852BC67E13118788383AF",
+  "command": {
+    "find": "tickets",
+    "filter": {
+      "sla.resolution.state": {
+        "$in": [
+          "on_track",
+          "at_risk"
+        ]
+      },
+      "sla.resolution.warnAt": {
+        "$lte": "2026-12-21T15:38:05.634Z"
+      },
+      "sla.resolution.dueAt": {
+        "$lte": "2026-12-21T15:38:05.634Z"
+      }
+    },
+    "projection": {
+      "_id": 1,
+      "orgId": 1
+    },
+    "limit": 500,
+    "$db": "opsdesk_perf"
+  },
+  "serverInfo": {
+    "host": "bf3ac0708db9",
+    "port": 27017,
+    "version": "8.2.12",
+    "gitVersion": "0f912e80210b8fdfdcec618b14b6c0fced055cb8"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": "7721782016257032226"
+    },
+    "signature": {
+      "hash": "1Wg7sEwX+TYgLt8JqbbYbBm8FO4=",
+      "keyId": {
+        "high": 1792668355,
+        "low": 6,
+        "unsigned": false
+      }
+    }
+  },
+  "operationTime": {
+    "$timestamp": "7721782016257032226"
+  }
+}

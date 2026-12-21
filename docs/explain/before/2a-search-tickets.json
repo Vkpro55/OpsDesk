@@ -1,0 +1,334 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "opsdesk_perf.tickets",
+    "parsedQuery": {
+      "$and": [
+        {
+          "category": {
+            "$eq": "billing"
+          }
+        },
+        {
+          "orgId": {
+            "$eq": "6b29476323d889794eab7ace"
+          }
+        },
+        {
+          "priority": {
+            "$eq": "urgent"
+          }
+        },
+        {
+          "$text": {
+            "$search": "refund",
+            "$language": "english",
+            "$caseSensitive": false,
+            "$diacriticSensitive": false
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "52FC3935",
+    "planCacheShapeHash": "52FC3935",
+    "planCacheKey": "9E9A3A21",
+    "optimizationTimeMillis": 0,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "PROJECTION_DEFAULT",
+      "transformBy": {
+        "score": {
+          "$meta": "textScore"
+        },
+        "_id": 1
+      },
+      "inputStage": {
+        "stage": "SORT",
+        "sortPattern": {
+          "$computed0": {
+            "$meta": "textScore"
+          }
+        },
+        "memLimit": 104857600,
+        "limitAmount": 1000,
+        "type": "default",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "TEXT_MATCH",
+            "indexPrefix": {
+              "orgId": "6b29476323d889794eab7ace"
+            },
+            "indexName": "orgId_1_subject_text_description_text",
+            "parsedTextQuery": {
+              "terms": [
+                "refund"
+              ],
+              "negatedTerms": [],
+              "phrases": [],
+              "negatedPhrases": []
+            },
+            "textIndexVersion": 3,
+            "inputStage": {
+              "stage": "TEXT_OR",
+              "inputStage": {
+                "stage": "IXSCAN",
+                "keyPattern": {
+                  "orgId": 1,
+                  "_fts": "text",
+                  "_ftsx": 1
+                },
+                "indexName": "orgId_1_subject_text_description_text",
+                "isMultiKey": true,
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "backward",
+                "indexBounds": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "rejectedPlans": []
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": 390,
+    "executionTimeMillis": 51,
+    "totalKeysExamined": 4071,
+    "totalDocsExamined": 8142,
+    "executionStages": {
+      "isCached": false,
+      "stage": "PROJECTION_DEFAULT",
+      "nReturned": 390,
+      "executionTimeMillisEstimate": 39,
+      "works": 8536,
+      "advanced": 390,
+      "needTime": 8145,
+      "needYield": 0,
+      "saveState": 2,
+      "restoreState": 2,
+      "isEOF": 1,
+      "transformBy": {
+        "score": {
+          "$meta": "textScore"
+        },
+        "_id": 1
+      },
+      "inputStage": {
+        "stage": "SORT",
+        "nReturned": 390,
+        "executionTimeMillisEstimate": 38,
+        "works": 8536,
+        "advanced": 390,
+        "needTime": 8145,
+        "needYield": 0,
+        "saveState": 2,
+        "restoreState": 2,
+        "isEOF": 1,
+        "sortPattern": {
+          "$computed0": {
+            "$meta": "textScore"
+          }
+        },
+        "memLimit": 104857600,
+        "limitAmount": 1000,
+        "type": "default",
+        "totalDataSizeSorted": 334553,
+        "usedDisk": false,
+        "spills": 0,
+        "spilledRecords": 0,
+        "spilledBytes": 0,
+        "spilledDataStorageSize": 0,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "nReturned": 390,
+          "executionTimeMillisEstimate": 38,
+          "works": 8145,
+          "advanced": 390,
+          "needTime": 7754,
+          "needYield": 0,
+          "saveState": 2,
+          "restoreState": 2,
+          "isEOF": 1,
+          "docsExamined": 4071,
+          "alreadyHasObj": 4071,
+          "inputStage": {
+            "stage": "TEXT_MATCH",
+            "nReturned": 4071,
+            "executionTimeMillisEstimate": 28,
+            "works": 8145,
+            "advanced": 4071,
+            "needTime": 4073,
+            "needYield": 0,
+            "saveState": 2,
+            "restoreState": 2,
+            "isEOF": 1,
+            "indexPrefix": {
+              "orgId": "6b29476323d889794eab7ace"
+            },
+            "indexName": "orgId_1_subject_text_description_text",
+            "parsedTextQuery": {
+              "terms": [
+                "refund"
+              ],
+              "negatedTerms": [],
+              "phrases": [],
+              "negatedPhrases": []
+            },
+            "textIndexVersion": 3,
+            "docsRejected": 0,
+            "inputStage": {
+              "stage": "TEXT_OR",
+              "nReturned": 4071,
+              "executionTimeMillisEstimate": 28,
+              "works": 8145,
+              "advanced": 4071,
+              "needTime": 4073,
+              "needYield": 0,
+              "saveState": 2,
+              "restoreState": 2,
+              "isEOF": 1,
+              "docsExamined": 4071,
+              "usedDisk": false,
+              "spills": 0,
+              "spilledRecords": 0,
+              "spilledBytes": 0,
+              "spilledDataStorageSize": 0,
+              "inputStage": {
+                "stage": "IXSCAN",
+                "nReturned": 4071,
+                "executionTimeMillisEstimate": 1,
+                "works": 4072,
+                "advanced": 4071,
+                "needTime": 0,
+                "needYield": 0,
+                "saveState": 2,
+                "restoreState": 2,
+                "isEOF": 1,
+                "keyPattern": {
+                  "orgId": 1,
+                  "_fts": "text",
+                  "_ftsx": 1
+                },
+                "indexName": "orgId_1_subject_text_description_text",
+                "isMultiKey": true,
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "backward",
+                "indexBounds": {},
+                "keysExamined": 4071,
+                "seeks": 1,
+                "dupsTested": 4071,
+                "dupsDropped": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "allPlansExecution": []
+  },
+  "queryShapeHash": "F57EFE35090328069C54136980C14DD2E76AD7B84DBCFCA2C66625A51E221F66",
+  "command": {
+    "find": "tickets",
+    "filter": {
+      "priority": {
+        "$in": [
+          "urgent"
+        ]
+      },
+      "category": "billing",
+      "$text": {
+        "$search": "refund"
+      },
+      "orgId": "6b29476323d889794eab7ace"
+    },
+    "sort": {
+      "score": {
+        "$meta": "textScore"
+      }
+    },
+    "projection": {
+      "score": {
+        "$meta": "textScore"
+      },
+      "_id": 1
+    },
+    "limit": 1000,
+    "$db": "opsdesk_perf"
+  },
+  "serverInfo": {
+    "host": "bf3ac0708db9",
+    "port": 27017,
+    "version": "8.2.12",
+    "gitVersion": "0f912e80210b8fdfdcec618b14b6c0fced055cb8"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": "7721782016257032226"
+    },
+    "signature": {
+      "hash": "1Wg7sEwX+TYgLt8JqbbYbBm8FO4=",
+      "keyId": {
+        "high": 1792668355,
+        "low": 6,
+        "unsigned": false
+      }
+    }
+  },
+  "operationTime": {
+    "$timestamp": "7721782016257032226"
+  }
+}

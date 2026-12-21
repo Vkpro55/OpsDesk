@@ -1,0 +1,235 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "opsdesk_perf.messages",
+    "parsedQuery": {
+      "$and": [
+        {
+          "orgId": {
+            "$eq": "6b29476323d889794eab7ace"
+          }
+        },
+        {
+          "$text": {
+            "$search": "refund",
+            "$language": "english",
+            "$caseSensitive": false,
+            "$diacriticSensitive": false
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "44B151DC",
+    "planCacheShapeHash": "44B151DC",
+    "planCacheKey": "62AE82B7",
+    "optimizationTimeMillis": 0,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "limitAmount": 5000,
+      "inputStage": {
+        "stage": "PROJECTION_SIMPLE",
+        "transformBy": {
+          "ticketId": 1
+        },
+        "inputStage": {
+          "stage": "TEXT_MATCH",
+          "indexPrefix": {
+            "orgId": "6b29476323d889794eab7ace"
+          },
+          "indexName": "orgId_1_body_text",
+          "parsedTextQuery": {
+            "terms": [
+              "refund"
+            ],
+            "negatedTerms": [],
+            "phrases": [],
+            "negatedPhrases": []
+          },
+          "textIndexVersion": 3,
+          "inputStage": {
+            "stage": "FETCH",
+            "inputStage": {
+              "stage": "IXSCAN",
+              "keyPattern": {
+                "orgId": 1,
+                "_fts": "text",
+                "_ftsx": 1
+              },
+              "indexName": "orgId_1_body_text",
+              "isMultiKey": true,
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "backward",
+              "indexBounds": {}
+            }
+          }
+        }
+      }
+    },
+    "rejectedPlans": []
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": 5000,
+    "executionTimeMillis": 19,
+    "totalKeysExamined": 5000,
+    "totalDocsExamined": 5000,
+    "executionStages": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "nReturned": 5000,
+      "executionTimeMillisEstimate": 10,
+      "works": 5001,
+      "advanced": 5000,
+      "needTime": 0,
+      "needYield": 0,
+      "saveState": 0,
+      "restoreState": 0,
+      "isEOF": 1,
+      "limitAmount": 5000,
+      "inputStage": {
+        "stage": "PROJECTION_SIMPLE",
+        "nReturned": 5000,
+        "executionTimeMillisEstimate": 10,
+        "works": 5000,
+        "advanced": 5000,
+        "needTime": 0,
+        "needYield": 0,
+        "saveState": 0,
+        "restoreState": 0,
+        "isEOF": 0,
+        "transformBy": {
+          "ticketId": 1
+        },
+        "inputStage": {
+          "stage": "TEXT_MATCH",
+          "nReturned": 5000,
+          "executionTimeMillisEstimate": 10,
+          "works": 5000,
+          "advanced": 5000,
+          "needTime": 0,
+          "needYield": 0,
+          "saveState": 0,
+          "restoreState": 0,
+          "isEOF": 0,
+          "indexPrefix": {
+            "orgId": "6b29476323d889794eab7ace"
+          },
+          "indexName": "orgId_1_body_text",
+          "parsedTextQuery": {
+            "terms": [
+              "refund"
+            ],
+            "negatedTerms": [],
+            "phrases": [],
+            "negatedPhrases": []
+          },
+          "textIndexVersion": 3,
+          "docsRejected": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "nReturned": 5000,
+            "executionTimeMillisEstimate": 10,
+            "works": 5000,
+            "advanced": 5000,
+            "needTime": 0,
+            "needYield": 0,
+            "saveState": 0,
+            "restoreState": 0,
+            "isEOF": 0,
+            "docsExamined": 5000,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 5000,
+              "executionTimeMillisEstimate": 10,
+              "works": 5000,
+              "advanced": 5000,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 0,
+              "restoreState": 0,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "_fts": "text",
+                "_ftsx": 1
+              },
+              "indexName": "orgId_1_body_text",
+              "isMultiKey": true,
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "backward",
+              "indexBounds": {},
+              "keysExamined": 5000,
+              "seeks": 1,
+              "dupsTested": 5000,
+              "dupsDropped": 0
+            }
+          }
+        }
+      }
+    },
+    "allPlansExecution": []
+  },
+  "queryShapeHash": "EFD498AC407428F4D4007883F771067CA323A7C1D400CA4268B9C8B055B50D43",
+  "command": {
+    "find": "messages",
+    "filter": {
+      "$text": {
+        "$search": "refund"
+      },
+      "orgId": "6b29476323d889794eab7ace"
+    },
+    "projection": {
+      "ticketId": 1
+    },
+    "limit": 5000,
+    "$db": "opsdesk_perf"
+  },
+  "serverInfo": {
+    "host": "bf3ac0708db9",
+    "port": 27017,
+    "version": "8.2.12",
+    "gitVersion": "0f912e80210b8fdfdcec618b14b6c0fced055cb8"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": "7721782407099056135"
+    },
+    "signature": {
+      "hash": "Bq0dOgLKkv3IAaEIXMGuqrJQqDw=",
+      "keyId": {
+        "high": 1792668355,
+        "low": 6,
+        "unsigned": false
+      }
+    }
+  },
+  "operationTime": {
+    "$timestamp": "7721782407099056135"
+  }
+}

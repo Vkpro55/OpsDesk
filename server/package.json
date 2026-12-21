@@ -17,6 +17,7 @@
     "lint": "eslint .",
     "seed": "tsx src/scripts/seed.ts",
     "seed:perf": "tsx src/scripts/seed.ts --perf",
+    "explain": "tsx src/scripts/explain.ts",
     "format": "prettier --write ."
   },
   "dependencies": {

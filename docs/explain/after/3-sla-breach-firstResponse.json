@@ -1,0 +1,459 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "opsdesk_perf.tickets",
+    "parsedQuery": {
+      "$and": [
+        {
+          "sla.firstResponse.dueAt": {
+            "$lte": "2026-12-21T15:39:29.629Z"
+          }
+        },
+        {
+          "sla.firstResponse.state": {
+            "$in": [
+              "at_risk",
+              "on_track"
+            ]
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "ABCA869D",
+    "planCacheShapeHash": "ABCA869D",
+    "planCacheKey": "FCE50843",
+    "optimizationTimeMillis": 1,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "limitAmount": 500,
+      "inputStage": {
+        "stage": "PROJECTION_SIMPLE",
+        "transformBy": {
+          "_id": 1,
+          "orgId": 1
+        },
+        "inputStage": {
+          "stage": "FETCH",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "sla.firstResponse.state": 1,
+              "sla.firstResponse.dueAt": 1
+            },
+            "indexName": "sla.firstResponse.state_1_sla.firstResponse.dueAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "sla.firstResponse.state": [],
+              "sla.firstResponse.dueAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "sla.firstResponse.state": [
+                "[\"at_risk\", \"at_risk\"]",
+                "[\"on_track\", \"on_track\"]"
+              ],
+              "sla.firstResponse.dueAt": [
+                "[new Date(-9223372036854775808), new Date(1797867569629)]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "rejectedPlans": [
+      {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 500,
+        "inputStage": {
+          "stage": "PROJECTION_SIMPLE",
+          "transformBy": {
+            "_id": 1,
+            "orgId": 1
+          },
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "sla.firstResponse.dueAt": {
+                "$lte": "2026-12-21T15:39:29.629Z"
+              }
+            },
+            "inputStage": {
+              "stage": "IXSCAN",
+              "keyPattern": {
+                "sla.firstResponse.state": 1,
+                "sla.firstResponse.warnAt": 1
+              },
+              "indexName": "sla.firstResponse.state_1_sla.firstResponse.warnAt_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "sla.firstResponse.state": [],
+                "sla.firstResponse.warnAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "sla.firstResponse.state": [
+                  "[\"at_risk\", \"at_risk\"]",
+                  "[\"on_track\", \"on_track\"]"
+                ],
+                "sla.firstResponse.warnAt": [
+                  "[MinKey, MaxKey]"
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": 11,
+    "executionTimeMillis": 1,
+    "totalKeysExamined": 14,
+    "totalDocsExamined": 11,
+    "executionStages": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "nReturned": 11,
+      "executionTimeMillisEstimate": 0,
+      "works": 15,
+      "advanced": 11,
+      "needTime": 2,
+      "needYield": 0,
+      "saveState": 0,
+      "restoreState": 0,
+      "isEOF": 1,
+      "limitAmount": 500,
+      "inputStage": {
+        "stage": "PROJECTION_SIMPLE",
+        "nReturned": 11,
+        "executionTimeMillisEstimate": 0,
+        "works": 15,
+        "advanced": 11,
+        "needTime": 2,
+        "needYield": 0,
+        "saveState": 0,
+        "restoreState": 0,
+        "isEOF": 1,
+        "transformBy": {
+          "_id": 1,
+          "orgId": 1
+        },
+        "inputStage": {
+          "stage": "FETCH",
+          "nReturned": 11,
+          "executionTimeMillisEstimate": 0,
+          "works": 15,
+          "advanced": 11,
+          "needTime": 2,
+          "needYield": 0,
+          "saveState": 0,
+          "restoreState": 0,
+          "isEOF": 1,
+          "docsExamined": 11,
+          "alreadyHasObj": 0,
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nReturned": 11,
+            "executionTimeMillisEstimate": 0,
+            "works": 14,
+            "advanced": 11,
+            "needTime": 2,
+            "needYield": 0,
+            "saveState": 0,
+            "restoreState": 0,
+            "isEOF": 1,
+            "keyPattern": {
+              "sla.firstResponse.state": 1,
+              "sla.firstResponse.dueAt": 1
+            },
+            "indexName": "sla.firstResponse.state_1_sla.firstResponse.dueAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "sla.firstResponse.state": [],
+              "sla.firstResponse.dueAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "sla.firstResponse.state": [
+                "[\"at_risk\", \"at_risk\"]",
+                "[\"on_track\", \"on_track\"]"
+              ],
+              "sla.firstResponse.dueAt": [
+                "[new Date(-9223372036854775808), new Date(1797867569629)]"
+              ]
+            },
+            "keysExamined": 14,
+            "seeks": 3,
+            "dupsTested": 0,
+            "dupsDropped": 0
+          }
+        }
+      }
+    },
+    "allPlansExecution": [
+      {
+        "nReturned": 11,
+        "executionTimeMillisEstimate": 0,
+        "totalKeysExamined": 14,
+        "totalDocsExamined": 11,
+        "score": 2.7859142857142856,
+        "executionStages": {
+          "isCached": false,
+          "stage": "LIMIT",
+          "nReturned": 11,
+          "executionTimeMillisEstimate": 0,
+          "works": 14,
+          "advanced": 11,
+          "needTime": 2,
+          "needYield": 0,
+          "saveState": 0,
+          "restoreState": 0,
+          "isEOF": 1,
+          "limitAmount": 500,
+          "inputStage": {
+            "stage": "PROJECTION_SIMPLE",
+            "nReturned": 11,
+            "executionTimeMillisEstimate": 0,
+            "works": 14,
+            "advanced": 11,
+            "needTime": 2,
+            "needYield": 0,
+            "saveState": 0,
+            "restoreState": 0,
+            "isEOF": 1,
+            "transformBy": {
+              "_id": 1,
+              "orgId": 1
+            },
+            "inputStage": {
+              "stage": "FETCH",
+              "nReturned": 11,
+              "executionTimeMillisEstimate": 0,
+              "works": 14,
+              "advanced": 11,
+              "needTime": 2,
+              "needYield": 0,
+              "saveState": 0,
+              "restoreState": 0,
+              "isEOF": 1,
+              "docsExamined": 11,
+              "alreadyHasObj": 0,
+              "inputStage": {
+                "stage": "IXSCAN",
+                "nReturned": 11,
+                "executionTimeMillisEstimate": 0,
+                "works": 14,
+                "advanced": 11,
+                "needTime": 2,
+                "needYield": 0,
+                "saveState": 0,
+                "restoreState": 0,
+                "isEOF": 1,
+                "keyPattern": {
+                  "sla.firstResponse.state": 1,
+                  "sla.firstResponse.dueAt": 1
+                },
+                "indexName": "sla.firstResponse.state_1_sla.firstResponse.dueAt_1",
+                "isMultiKey": false,
+                "multiKeyPaths": {
+                  "sla.firstResponse.state": [],
+                  "sla.firstResponse.dueAt": []
+                },
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "forward",
+                "indexBounds": {
+                  "sla.firstResponse.state": [
+                    "[\"at_risk\", \"at_risk\"]",
+                    "[\"on_track\", \"on_track\"]"
+                  ],
+                  "sla.firstResponse.dueAt": [
+                    "[new Date(-9223372036854775808), new Date(1797867569629)]"
+                  ]
+                },
+                "keysExamined": 14,
+                "seeks": 3,
+                "dupsTested": 0,
+                "dupsDropped": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 0,
+        "totalKeysExamined": 14,
+        "totalDocsExamined": 14,
+        "score": 1.0002,
+        "executionStages": {
+          "isCached": false,
+          "stage": "LIMIT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 0,
+          "works": 14,
+          "advanced": 0,
+          "needTime": 14,
+          "needYield": 0,
+          "saveState": 1,
+          "restoreState": 0,
+          "isEOF": 0,
+          "limitAmount": 500,
+          "inputStage": {
+            "stage": "PROJECTION_SIMPLE",
+            "nReturned": 0,
+            "executionTimeMillisEstimate": 0,
+            "works": 14,
+            "advanced": 0,
+            "needTime": 14,
+            "needYield": 0,
+            "saveState": 1,
+            "restoreState": 0,
+            "isEOF": 0,
+            "transformBy": {
+              "_id": 1,
+              "orgId": 1
+            },
+            "inputStage": {
+              "stage": "FETCH",
+              "filter": {
+                "sla.firstResponse.dueAt": {
+                  "$lte": "2026-12-21T15:39:29.629Z"
+                }
+              },
+              "nReturned": 0,
+              "executionTimeMillisEstimate": 0,
+              "works": 14,
+              "advanced": 0,
+              "needTime": 14,
+              "needYield": 0,
+              "saveState": 1,
+              "restoreState": 0,
+              "isEOF": 0,
+              "docsExamined": 14,
+              "alreadyHasObj": 0,
+              "inputStage": {
+                "stage": "IXSCAN",
+                "nReturned": 14,
+                "executionTimeMillisEstimate": 0,
+                "works": 14,
+                "advanced": 14,
+                "needTime": 0,
+                "needYield": 0,
+                "saveState": 1,
+                "restoreState": 0,
+                "isEOF": 0,
+                "keyPattern": {
+                  "sla.firstResponse.state": 1,
+                  "sla.firstResponse.warnAt": 1
+                },
+                "indexName": "sla.firstResponse.state_1_sla.firstResponse.warnAt_1",
+                "isMultiKey": false,
+                "multiKeyPaths": {
+                  "sla.firstResponse.state": [],
+                  "sla.firstResponse.warnAt": []
+                },
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "forward",
+                "indexBounds": {
+                  "sla.firstResponse.state": [
+                    "[\"at_risk\", \"at_risk\"]",
+                    "[\"on_track\", \"on_track\"]"
+                  ],
+                  "sla.firstResponse.warnAt": [
+                    "[MinKey, MaxKey]"
+                  ]
+                },
+                "keysExamined": 14,
+                "seeks": 1,
+                "dupsTested": 0,
+                "dupsDropped": 0
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "queryShapeHash": "5DBC26C030E141ED5659C61465FE22CC19D0F9304CB7F01094D70EC3A2987F0A",
+  "command": {
+    "find": "tickets",
+    "filter": {
+      "sla.firstResponse.state": {
+        "$in": [
+          "on_track",
+          "at_risk"
+        ]
+      },
+      "sla.firstResponse.dueAt": {
+        "$lte": "2026-12-21T15:39:29.629Z"
+      }
+    },
+    "projection": {
+      "_id": 1,
+      "orgId": 1
+    },
+    "limit": 500,
+    "$db": "opsdesk_perf"
+  },
+  "serverInfo": {
+    "host": "bf3ac0708db9",
+    "port": 27017,
+    "version": "8.2.12",
+    "gitVersion": "0f912e80210b8fdfdcec618b14b6c0fced055cb8"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": "7721782407099056135"
+    },
+    "signature": {
+      "hash": "Bq0dOgLKkv3IAaEIXMGuqrJQqDw=",
+      "keyId": {
+        "high": 1792668355,
+        "low": 6,
+        "unsigned": false
+      }
+    }
+  },
+  "operationTime": {
+    "$timestamp": "7721782407099056135"
+  }
+}

@@ -1,0 +1,2510 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "opsdesk_perf.tickets",
+    "parsedQuery": {
+      "$and": [
+        {
+          "category": {
+            "$eq": "billing"
+          }
+        },
+        {
+          "orgId": {
+            "$eq": "6b29476323d889794eab7ace"
+          }
+        },
+        {
+          "priority": {
+            "$eq": "urgent"
+          }
+        },
+        {
+          "_id": {
+            "$in": [
+              "6b29476323d889794eab7caa",
+              "6b29476323d889794eab7d28",
+              "6b29476323d889794eab7d55",
+              "… 997 more"
+            ]
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "33DEE17F",
+    "planCacheShapeHash": "33DEE17F",
+    "planCacheKey": "D22BD522",
+    "optimizationTimeMillis": 169,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "SORT",
+      "sortPattern": {
+        "updatedAt": -1,
+        "_id": -1
+      },
+      "memLimit": 104857600,
+      "limitAmount": 26,
+      "type": "simple",
+      "inputStage": {
+        "stage": "FETCH",
+        "filter": {
+          "$and": [
+            {
+              "category": {
+                "$eq": "billing"
+              }
+            },
+            {
+              "orgId": {
+                "$eq": "6b29476323d889794eab7ace"
+              }
+            },
+            {
+              "priority": {
+                "$eq": "urgent"
+              }
+            }
+          ]
+        },
+        "inputStage": {
+          "stage": "IXSCAN",
+          "keyPattern": {
+            "_id": 1
+          },
+          "indexName": "_id_",
+          "isMultiKey": false,
+          "isUnique": true,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": 2,
+          "direction": "forward",
+          "indexBounds": {
+            "_id": [
+              "[ObjectId('6b29476323d889794eab7caa'), ObjectId('6b29476323d889794eab7caa')]",
+              "[ObjectId('6b29476323d889794eab7d28'), ObjectId('6b29476323d889794eab7d28')]",
+              "[ObjectId('6b29476323d889794eab7d55'), ObjectId('6b29476323d889794eab7d55')]",
+              "… 997 more"
+            ]
+          }
+        }
+      }
+    },
+    "rejectedPlans": [
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "assigneeId": 1,
+              "status": 1,
+              "updatedAt": -1
+            },
+            "indexName": "orgId_1_assigneeId_1_status_1_updatedAt_-1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "assigneeId": [],
+              "status": [],
+              "updatedAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "assigneeId": [
+                "[MinKey, MaxKey]"
+              ],
+              "status": [
+                "[MinKey, MaxKey]"
+              ],
+              "updatedAt": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "requesterId": 1,
+              "updatedAt": -1,
+              "_id": -1
+            },
+            "indexName": "orgId_1_requesterId_1_updatedAt_-1__id_-1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "requesterId": [],
+              "updatedAt": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "requesterId": [
+                "[MinKey, MaxKey]"
+              ],
+              "updatedAt": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[ObjectId('6b2947d123d889794eb08d2f'), ObjectId('6b2947d123d889794eb08d2f')]",
+                "[ObjectId('6b2947d123d889794eb08d2e'), ObjectId('6b2947d123d889794eb08d2e')]",
+                "[ObjectId('6b2947d123d889794eb08d2a'), ObjectId('6b2947d123d889794eb08d2a')]",
+                "… 997 more"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 26,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "updatedAt": -1,
+              "_id": -1
+            },
+            "indexName": "orgId_1_updatedAt_-1__id_-1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "updatedAt": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "updatedAt": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[ObjectId('6b2947d123d889794eb08d2f'), ObjectId('6b2947d123d889794eb08d2f')]",
+                "[ObjectId('6b2947d123d889794eb08d2e'), ObjectId('6b2947d123d889794eb08d2e')]",
+                "[ObjectId('6b2947d123d889794eb08d2a'), ObjectId('6b2947d123d889794eb08d2a')]",
+                "… 997 more"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "number": 1
+            },
+            "indexName": "orgId_1_number_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "number": []
+            },
+            "isUnique": true,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "number": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "category": 1,
+              "updatedAt": -1
+            },
+            "indexName": "orgId_1_category_1_updatedAt_-1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "category": [],
+              "updatedAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "category": [
+                "[\"billing\", \"billing\"]"
+              ],
+              "updatedAt": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "tags": 1,
+              "updatedAt": -1
+            },
+            "indexName": "orgId_1_tags_1_updatedAt_-1",
+            "isMultiKey": true,
+            "multiKeyPaths": {
+              "orgId": [],
+              "tags": [
+                "tags"
+              ],
+              "updatedAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "tags": [
+                "[MinKey, MaxKey]"
+              ],
+              "updatedAt": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "status": 1,
+              "lastActivityAt": 1
+            },
+            "indexName": "orgId_1_status_1_lastActivityAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "status": [],
+              "lastActivityAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "status": [
+                "[MinKey, MaxKey]"
+              ],
+              "lastActivityAt": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "sla.resolution.state": 1,
+              "sla.resolution.dueAt": 1
+            },
+            "indexName": "orgId_1_sla.resolution.state_1_sla.resolution.dueAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "sla.resolution.state": [],
+              "sla.resolution.dueAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "sla.resolution.state": [
+                "[MinKey, MaxKey]"
+              ],
+              "sla.resolution.dueAt": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "sla.firstResponse.state": 1,
+              "sla.firstResponse.dueAt": 1
+            },
+            "indexName": "orgId_1_sla.firstResponse.state_1_sla.firstResponse.dueAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "sla.firstResponse.state": [],
+              "sla.firstResponse.dueAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "sla.firstResponse.state": [
+                "[MinKey, MaxKey]"
+              ],
+              "sla.firstResponse.dueAt": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "sla.resolution.metAt": 1
+            },
+            "indexName": "orgId_1_sla.resolution.metAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "sla.resolution.metAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "sla.resolution.metAt": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              },
+              {
+                "priority": {
+                  "$eq": "urgent"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "sla.firstResponse.metAt": 1
+            },
+            "indexName": "orgId_1_sla.firstResponse.metAt_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "sla.firstResponse.metAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "sla.firstResponse.metAt": [
+                "[MinKey, MaxKey]"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "updatedAt": -1,
+          "_id": -1
+        },
+        "memLimit": 104857600,
+        "limitAmount": 26,
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "_id": {
+                  "$in": [
+                    "6b29476323d889794eab7caa",
+                    "6b29476323d889794eab7d28",
+                    "6b29476323d889794eab7d55",
+                    "… 997 more"
+                  ]
+                }
+              },
+              {
+                "category": {
+                  "$eq": "billing"
+                }
+              }
+            ]
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "orgId": 1,
+              "status": 1,
+              "priority": 1,
+              "updatedAt": -1
+            },
+            "indexName": "orgId_1_status_1_priority_1_updatedAt_-1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "orgId": [],
+              "status": [],
+              "priority": [],
+              "updatedAt": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "orgId": [
+                "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+              ],
+              "status": [
+                "[MinKey, MaxKey]"
+              ],
+              "priority": [
+                "[\"urgent\", \"urgent\"]"
+              ],
+              "updatedAt": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": 26,
+    "executionTimeMillis": 173,
+    "totalKeysExamined": 1839,
+    "totalDocsExamined": 1000,
+    "executionStages": {
+      "isCached": false,
+      "stage": "SORT",
+      "nReturned": 26,
+      "executionTimeMillisEstimate": 20,
+      "works": 1867,
+      "advanced": 26,
+      "needTime": 1840,
+      "needYield": 0,
+      "saveState": 8,
+      "restoreState": 8,
+      "isEOF": 1,
+      "sortPattern": {
+        "updatedAt": -1,
+        "_id": -1
+      },
+      "memLimit": 104857600,
+      "limitAmount": 26,
+      "type": "simple",
+      "totalDataSizeSorted": 20857,
+      "usedDisk": false,
+      "spills": 0,
+      "spilledRecords": 0,
+      "spilledBytes": 0,
+      "spilledDataStorageSize": 0,
+      "inputStage": {
+        "stage": "FETCH",
+        "filter": {
+          "$and": [
+            {
+              "category": {
+                "$eq": "billing"
+              }
+            },
+            {
+              "orgId": {
+                "$eq": "6b29476323d889794eab7ace"
+              }
+            },
+            {
+              "priority": {
+                "$eq": "urgent"
+              }
+            }
+          ]
+        },
+        "nReturned": 406,
+        "executionTimeMillisEstimate": 20,
+        "works": 1840,
+        "advanced": 406,
+        "needTime": 1433,
+        "needYield": 0,
+        "saveState": 8,
+        "restoreState": 8,
+        "isEOF": 1,
+        "docsExamined": 1000,
+        "alreadyHasObj": 0,
+        "inputStage": {
+          "stage": "IXSCAN",
+          "nReturned": 1000,
+          "executionTimeMillisEstimate": 10,
+          "works": 1840,
+          "advanced": 1000,
+          "needTime": 839,
+          "needYield": 0,
+          "saveState": 8,
+          "restoreState": 8,
+          "isEOF": 1,
+          "keyPattern": {
+            "_id": 1
+          },
+          "indexName": "_id_",
+          "isMultiKey": false,
+          "isUnique": true,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": 2,
+          "direction": "forward",
+          "indexBounds": {
+            "_id": [
+              "[ObjectId('6b29476323d889794eab7caa'), ObjectId('6b29476323d889794eab7caa')]",
+              "[ObjectId('6b29476323d889794eab7d28'), ObjectId('6b29476323d889794eab7d28')]",
+              "[ObjectId('6b29476323d889794eab7d55'), ObjectId('6b29476323d889794eab7d55')]",
+              "… 997 more"
+            ]
+          },
+          "keysExamined": 1839,
+          "seeks": 840,
+          "dupsTested": 0,
+          "dupsDropped": 0
+        }
+      }
+    },
+    "allPlansExecution": [
+      {
+        "nReturned": 26,
+        "executionTimeMillisEstimate": 20,
+        "totalKeysExamined": 1839,
+        "totalDocsExamined": 1000,
+        "score": 1.0140335476956055,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 26,
+          "executionTimeMillisEstimate": 20,
+          "works": 1866,
+          "advanced": 26,
+          "needTime": 1840,
+          "needYield": 0,
+          "saveState": 8,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 20857,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "orgId": {
+                    "$eq": "6b29476323d889794eab7ace"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 406,
+            "executionTimeMillisEstimate": 20,
+            "works": 1840,
+            "advanced": 406,
+            "needTime": 1433,
+            "needYield": 0,
+            "saveState": 8,
+            "restoreState": 8,
+            "isEOF": 1,
+            "docsExamined": 1000,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1000,
+              "executionTimeMillisEstimate": 10,
+              "works": 1840,
+              "advanced": 1000,
+              "needTime": 839,
+              "needYield": 0,
+              "saveState": 8,
+              "restoreState": 8,
+              "isEOF": 1,
+              "keyPattern": {
+                "_id": 1
+              },
+              "indexName": "_id_",
+              "isMultiKey": false,
+              "isUnique": true,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "_id": [
+                  "[ObjectId('6b29476323d889794eab7caa'), ObjectId('6b29476323d889794eab7caa')]",
+                  "[ObjectId('6b29476323d889794eab7d28'), ObjectId('6b29476323d889794eab7d28')]",
+                  "[ObjectId('6b29476323d889794eab7d55'), ObjectId('6b29476323d889794eab7d55')]",
+                  "… 997 more"
+                ]
+              },
+              "keysExamined": 1839,
+              "seeks": 840,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 17,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 17,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 8,
+            "executionTimeMillisEstimate": 17,
+            "works": 1866,
+            "advanced": 8,
+            "needTime": 1858,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "assigneeId": 1,
+                "status": 1,
+                "updatedAt": -1
+              },
+              "indexName": "orgId_1_assigneeId_1_status_1_updatedAt_-1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "assigneeId": [],
+                "status": [],
+                "updatedAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "assigneeId": [
+                  "[MinKey, MaxKey]"
+                ],
+                "status": [
+                  "[MinKey, MaxKey]"
+                ],
+                "updatedAt": [
+                  "[MaxKey, MinKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 20,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 12,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 20,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 4,
+            "executionTimeMillisEstimate": 20,
+            "works": 1866,
+            "advanced": 4,
+            "needTime": 1862,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 12,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 12,
+              "executionTimeMillisEstimate": 20,
+              "works": 1866,
+              "advanced": 12,
+              "needTime": 1854,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "requesterId": 1,
+                "updatedAt": -1,
+                "_id": -1
+              },
+              "indexName": "orgId_1_requesterId_1_updatedAt_-1__id_-1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "requesterId": [],
+                "updatedAt": [],
+                "_id": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "requesterId": [
+                  "[MinKey, MaxKey]"
+                ],
+                "updatedAt": [
+                  "[MaxKey, MinKey]"
+                ],
+                "_id": [
+                  "[ObjectId('6b2947d123d889794eb08d2f'), ObjectId('6b2947d123d889794eb08d2f')]",
+                  "[ObjectId('6b2947d123d889794eb08d2e'), ObjectId('6b2947d123d889794eb08d2e')]",
+                  "[ObjectId('6b2947d123d889794eb08d2a'), ObjectId('6b2947d123d889794eb08d2a')]",
+                  "… 997 more"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1854,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 8,
+        "executionTimeMillisEstimate": 21,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 15,
+        "score": 1.0044872454448017,
+        "executionStages": {
+          "isCached": false,
+          "stage": "LIMIT",
+          "nReturned": 8,
+          "executionTimeMillisEstimate": 21,
+          "works": 1866,
+          "advanced": 8,
+          "needTime": 1858,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "limitAmount": 26,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 8,
+            "executionTimeMillisEstimate": 21,
+            "works": 1866,
+            "advanced": 8,
+            "needTime": 1858,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 15,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 15,
+              "executionTimeMillisEstimate": 21,
+              "works": 1866,
+              "advanced": 15,
+              "needTime": 1851,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "updatedAt": -1,
+                "_id": -1
+              },
+              "indexName": "orgId_1_updatedAt_-1__id_-1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "updatedAt": [],
+                "_id": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "updatedAt": [
+                  "[MaxKey, MinKey]"
+                ],
+                "_id": [
+                  "[ObjectId('6b2947d123d889794eb08d2f'), ObjectId('6b2947d123d889794eb08d2f')]",
+                  "[ObjectId('6b2947d123d889794eb08d2e'), ObjectId('6b2947d123d889794eb08d2e')]",
+                  "[ObjectId('6b2947d123d889794eb08d2a'), ObjectId('6b2947d123d889794eb08d2a')]",
+                  "… 997 more"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1851,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 0,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 0,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 12,
+            "executionTimeMillisEstimate": 0,
+            "works": 1866,
+            "advanced": 12,
+            "needTime": 1854,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "number": 1
+              },
+              "indexName": "orgId_1_number_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "number": []
+              },
+              "isUnique": true,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "number": [
+                  "[MinKey, MaxKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 10,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 10,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 25,
+            "executionTimeMillisEstimate": 0,
+            "works": 1866,
+            "advanced": 25,
+            "needTime": 1841,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "category": 1,
+                "updatedAt": -1
+              },
+              "indexName": "orgId_1_category_1_updatedAt_-1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "category": [],
+                "updatedAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "category": [
+                  "[\"billing\", \"billing\"]"
+                ],
+                "updatedAt": [
+                  "[MaxKey, MinKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 10,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 10,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 4,
+            "executionTimeMillisEstimate": 10,
+            "works": 1866,
+            "advanced": 4,
+            "needTime": 1862,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "tags": 1,
+                "updatedAt": -1
+              },
+              "indexName": "orgId_1_tags_1_updatedAt_-1",
+              "isMultiKey": true,
+              "multiKeyPaths": {
+                "orgId": [],
+                "tags": [
+                  "tags"
+                ],
+                "updatedAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "tags": [
+                  "[MinKey, MaxKey]"
+                ],
+                "updatedAt": [
+                  "[MaxKey, MinKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 1866,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 27,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 27,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 16,
+            "executionTimeMillisEstimate": 27,
+            "works": 1866,
+            "advanced": 16,
+            "needTime": 1850,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "status": 1,
+                "lastActivityAt": 1
+              },
+              "indexName": "orgId_1_status_1_lastActivityAt_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "status": [],
+                "lastActivityAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "status": [
+                  "[MinKey, MaxKey]"
+                ],
+                "lastActivityAt": [
+                  "[MinKey, MaxKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 19,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 19,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 2,
+            "executionTimeMillisEstimate": 19,
+            "works": 1866,
+            "advanced": 2,
+            "needTime": 1864,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 9,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "sla.resolution.state": 1,
+                "sla.resolution.dueAt": 1
+              },
+              "indexName": "orgId_1_sla.resolution.state_1_sla.resolution.dueAt_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "sla.resolution.state": [],
+                "sla.resolution.dueAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "sla.resolution.state": [
+                  "[MinKey, MaxKey]"
+                ],
+                "sla.resolution.dueAt": [
+                  "[MinKey, MaxKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 13,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 13,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 8,
+            "executionTimeMillisEstimate": 13,
+            "works": 1866,
+            "advanced": 8,
+            "needTime": 1858,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "sla.firstResponse.state": 1,
+                "sla.firstResponse.dueAt": 1
+              },
+              "indexName": "orgId_1_sla.firstResponse.state_1_sla.firstResponse.dueAt_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "sla.firstResponse.state": [],
+                "sla.firstResponse.dueAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "sla.firstResponse.state": [
+                  "[MinKey, MaxKey]"
+                ],
+                "sla.firstResponse.dueAt": [
+                  "[MinKey, MaxKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 0,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 0,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 3,
+            "executionTimeMillisEstimate": 0,
+            "works": 1866,
+            "advanced": 3,
+            "needTime": 1863,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "sla.resolution.metAt": 1
+              },
+              "indexName": "orgId_1_sla.resolution.metAt_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "sla.resolution.metAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "sla.resolution.metAt": [
+                  "[MinKey, MaxKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 0,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1866,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 0,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                },
+                {
+                  "priority": {
+                    "$eq": "urgent"
+                  }
+                }
+              ]
+            },
+            "nReturned": 7,
+            "executionTimeMillisEstimate": 0,
+            "works": 1866,
+            "advanced": 7,
+            "needTime": 1859,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1866,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1866,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1866,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "sla.firstResponse.metAt": 1
+              },
+              "indexName": "orgId_1_sla.firstResponse.metAt_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "sla.firstResponse.metAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "sla.firstResponse.metAt": [
+                  "[MinKey, MaxKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 1,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      },
+      {
+        "nReturned": 0,
+        "executionTimeMillisEstimate": 0,
+        "totalKeysExamined": 1866,
+        "totalDocsExamined": 1865,
+        "score": 1.0001,
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": 0,
+          "executionTimeMillisEstimate": 0,
+          "works": 1866,
+          "advanced": 0,
+          "needTime": 1866,
+          "needYield": 0,
+          "saveState": 9,
+          "restoreState": 8,
+          "isEOF": 0,
+          "sortPattern": {
+            "updatedAt": -1,
+            "_id": -1
+          },
+          "memLimit": 104857600,
+          "limitAmount": 26,
+          "type": "simple",
+          "totalDataSizeSorted": 0,
+          "usedDisk": false,
+          "spills": 0,
+          "spilledRecords": 0,
+          "spilledBytes": 0,
+          "spilledDataStorageSize": 0,
+          "inputStage": {
+            "stage": "FETCH",
+            "filter": {
+              "$and": [
+                {
+                  "_id": {
+                    "$in": [
+                      "6b29476323d889794eab7caa",
+                      "6b29476323d889794eab7d28",
+                      "6b29476323d889794eab7d55",
+                      "… 997 more"
+                    ]
+                  }
+                },
+                {
+                  "category": {
+                    "$eq": "billing"
+                  }
+                }
+              ]
+            },
+            "nReturned": 85,
+            "executionTimeMillisEstimate": 0,
+            "works": 1866,
+            "advanced": 85,
+            "needTime": 1781,
+            "needYield": 0,
+            "saveState": 9,
+            "restoreState": 8,
+            "isEOF": 0,
+            "docsExamined": 1865,
+            "alreadyHasObj": 0,
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": 1865,
+              "executionTimeMillisEstimate": 0,
+              "works": 1866,
+              "advanced": 1865,
+              "needTime": 1,
+              "needYield": 0,
+              "saveState": 9,
+              "restoreState": 8,
+              "isEOF": 0,
+              "keyPattern": {
+                "orgId": 1,
+                "status": 1,
+                "priority": 1,
+                "updatedAt": -1
+              },
+              "indexName": "orgId_1_status_1_priority_1_updatedAt_-1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "orgId": [],
+                "status": [],
+                "priority": [],
+                "updatedAt": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "orgId": [
+                  "[ObjectId('6b29476323d889794eab7ace'), ObjectId('6b29476323d889794eab7ace')]"
+                ],
+                "status": [
+                  "[MinKey, MaxKey]"
+                ],
+                "priority": [
+                  "[\"urgent\", \"urgent\"]"
+                ],
+                "updatedAt": [
+                  "[MaxKey, MinKey]"
+                ]
+              },
+              "keysExamined": 1866,
+              "seeks": 2,
+              "dupsTested": 0,
+              "dupsDropped": 0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "queryShapeHash": "C1CB22BD3A56148E59CB67F9E3718DD47743A33AA5B46A81D91701D1B8BF3789",
+  "command": {
+    "find": "tickets",
+    "filter": {
+      "priority": {
+        "$in": [
+          "urgent"
+        ]
+      },
+      "category": "billing",
+      "_id": {
+        "$in": [
+          "6b29479b23d889794eae2491",
+          "6b29478b23d889794ead6541",
+          "6b2947ca23d889794eb03684",
+          "… 997 more"
+        ]
+      },
+      "orgId": "6b29476323d889794eab7ace"
+    },
+    "sort": {
+      "updatedAt": -1,
+      "_id": -1
+    },
+    "limit": 26,
+    "$db": "opsdesk_perf"
+  },
+  "serverInfo": {
+    "host": "bf3ac0708db9",
+    "port": 27017,
+    "version": "8.2.12",
+    "gitVersion": "0f912e80210b8fdfdcec618b14b6c0fced055cb8"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": "7721782407099056135"
+    },
+    "signature": {
+      "hash": "Bq0dOgLKkv3IAaEIXMGuqrJQqDw=",
+      "keyId": {
+        "high": 1792668355,
+        "low": 6,
+        "unsigned": false
+      }
+    }
+  },
+  "operationTime": {
+    "$timestamp": "7721782407099056135"
+  }
+}

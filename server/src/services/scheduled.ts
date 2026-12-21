@@ -128,7 +128,9 @@ export async function removeOldReportFiles(now = Date.now()) {
 // become at_risk (breach first, so a ticket that skipped a tick isn't warned and
 // breached in the same run). One query across every org (skipTenant: the job
 // has no org); each ticket is then changed inside its own org context.
-// warnAt <= dueAt, so the breach query can use the { state, warnAt } index too.
+// Each query has its own cross-org index: breach { state, dueAt }, warn
+// { state, warnAt }. (Breach used to also filter warnAt, which let the planner pick
+// the warnAt index and read every at-risk ticket to find the few overdue: 8.4.)
 // ponytail: BATCH tickets per clock per run; the rest are caught next minute.
 export async function checkSlaClocks(now = new Date()) {
   const counts = { atRisk: 0, breached: 0 };
@@ -136,8 +138,7 @@ export async function checkSlaClocks(now = new Date()) {
     for (const clock of ['firstResponse', 'resolution'] as SlaClockName[]) {
       const due = await Ticket.find({
         [`sla.${clock}.state`]: { $in: to === 'breached' ? ['on_track', 'at_risk'] : ['on_track'] },
-        [`sla.${clock}.warnAt`]: { $lte: now },
-        ...(to === 'breached' && { [`sla.${clock}.dueAt`]: { $lte: now } }),
+        ...(to === 'breached' ? { [`sla.${clock}.dueAt`]: { $lte: now } } : { [`sla.${clock}.warnAt`]: { $lte: now } }),
       })
         .setOptions({ skipTenant: true })
         .select('_id orgId')

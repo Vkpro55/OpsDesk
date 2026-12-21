@@ -81,5 +81,8 @@ ticketSchema.index({ orgId: 1, 'sla.resolution.metAt': 1 });
 ticketSchema.index({ orgId: 1, 'sla.firstResponse.metAt': 1 });
 ticketSchema.index({ 'sla.resolution.state': 1, 'sla.resolution.warnAt': 1 });
 ticketSchema.index({ 'sla.firstResponse.state': 1, 'sla.firstResponse.warnAt': 1 });
+// The breach job's scan, across orgs (8.4: without these it read every at-risk ticket).
+ticketSchema.index({ 'sla.resolution.state': 1, 'sla.resolution.dueAt': 1 });
+ticketSchema.index({ 'sla.firstResponse.state': 1, 'sla.firstResponse.dueAt': 1 });
 
 export const Ticket = model('Ticket', ticketSchema);
