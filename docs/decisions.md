@@ -121,3 +121,9 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Decision: managers and owners see whole-system queue counts and worker/DB health. The Retrying, Dead-letter and Completed lists, and Retry now and Discard, cover only jobs whose `data.orgId` is their org. Scheduled jobs show the schedule, the next run and the last run's time and OK/failed, without result counts (those add up every org). Workers are counted by heartbeat keys (30 s expiry, written every 10 s). The page polls every 3 s.
 - Alternatives: everything global (one manager could retry or read another org's jobs and errors); everything per org (counting per org means reading every job on each poll); a platform-admin role (none exists yet).
 - Consequences: org rows come from the newest 500 jobs per queue and state, filtered in memory, so a busy system can hide older rows. Move to a per-org index if that happens.
+
+## ADR-024: Business-hours math with Luxon, in services/sla.ts only
+- Date: 2026-12-21 · Status: Accepted (ticket 7.1)
+- Decision: `addBusinessMinutes` and `businessMinutesBetween` are pure functions over a calendar `{ timezone, hours (same shape as settings.businessHours), holidays: ['YYYY-MM-DD'] }`. Days and opening times are built in the org's timezone with Luxon (`luxon@3.7.2`, a direct dependency, approved by the user); durations are real elapsed time, so a window on a daylight-saving night counts the minutes the clock actually passes. A deadline that falls exactly on closing time stays there. A calendar with no open day throws after 400 days.
+- Alternatives: hand-written offset math on `Intl` (no dependency, but daylight-saving gaps and overlaps by hand); date-fns + date-fns-tz (two packages).
+- Consequences: no UTC-arithmetic shortcuts anywhere else; SLA deadlines (7.2) are computed once per ticket here and stored as dates.
