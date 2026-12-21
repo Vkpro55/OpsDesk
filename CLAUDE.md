@@ -9,7 +9,7 @@ Graded on correctness of isolation, real-time, jobs and SLA - not on feature cou
 
 ## Commands
 - Up (Mongo replica set + Redis): `docker compose up -d`
-- Client: `cd client && npm run dev` | Server: `cd server && npm run dev`
+- Client: `cd client && npm run dev` | Server: `cd server && npm run dev` | Worker: `cd server && npm run worker`
 - Test: `npm test` | Lint: `npm run lint` | Typecheck (client): `npm run typecheck`
 - Seed: `npm run seed` (3 orgs, all 4 roles, 1,000+ tickets; `--large` for 100k)
 

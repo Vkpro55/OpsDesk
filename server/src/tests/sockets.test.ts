@@ -8,6 +8,7 @@ import { io as connectClient, type Socket as Client } from 'socket.io-client';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import app from '../app.js';
+import { emitter } from '../jobs/emitter.js';
 import { config } from '../config/config.js';
 import { getContext, runAs } from '../middleware/requestContext.js';
 import { Counter } from '../models/counter.js';
@@ -19,7 +20,7 @@ import { TicketEvent } from '../models/ticketEvent.js';
 import { User } from '../models/user.js';
 import { signAccessToken } from '../services/tokens.js';
 import { attachSockets, closeSockets, io } from '../sockets/index.js';
-import { agentsRoom, staffRoom, ticketRoom } from '../sockets/rooms.js';
+import { agentsRoom, staffRoom, ticketRoom, userRoom } from '../sockets/rooms.js';
 import redis from '../utils/redis.js';
 
 type Who = { userId: string; membershipId: string; token: string };
@@ -500,6 +501,13 @@ it('notifications: assigning, @mentioning and a customer reply light up the righ
   const after = await list(neha);
   expect(after.body.unreadCount).toBe(0);
   expect(after.body.items.every((n: { readAt: string | null }) => n.readAt)).toBe(true);
+});
+
+it('the worker’s Redis emitter reaches a browser socket through the API servers', async () => {
+  const s = await connect({ token: owner.token });
+  const got = new Promise((resolve) => s.on('worker:ping', resolve));
+  emitter.to(userRoom(owner.userId)).emit('worker:ping', { from: 'worker' });
+  expect(await got).toEqual({ from: 'worker' });
 });
 
 it('staff list for @mentions: active staff of my org only, agents and up', async () => {

@@ -86,6 +86,11 @@ The user comes from the token; nobody can read or mark another user's notificati
 
 Sent when: a ticket is assigned to you by someone else (or auto-assigned), you're in a message's `mentions`, or the requester replies publicly on a ticket assigned to you. Never for your own action.
 
+## Development only (not mounted when `NODE_ENV=production`)
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/dev/jobs/sleep` | `{ ms?: 0..60000 }` (default 5000) | 202 `{ jobId, requestId }`. Adds a `dev.sleep` job to `report-generation`, to watch the worker log it with this requestId and to try a shutdown mid-job |
+
 ## Invites (public)
 | Method | Path | Body | Response |
 |---|---|---|---|

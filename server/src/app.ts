@@ -1,7 +1,9 @@
 import express from 'express';
+import { config } from './config/config.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { requestContext } from './middleware/requestContext.js';
 import { authRouter } from './routes/auth.js';
+import { devRouter } from './routes/dev.js';
 import { healthRouter } from './routes/health.js';
 import { meRouter } from './routes/me.js';
 import { invitesRouter } from './routes/invites.js';
@@ -22,6 +24,7 @@ app.use('/api/v1/notifications', notificationsRouter);
 app.use('/api/v1/invites', invitesRouter);
 app.use('/api/v1/org', orgRouter);
 app.use('/api/v1/tickets', ticketsRouter);
+if (config.nodeEnv !== 'production') app.use('/api/v1/dev', devRouter);
 
 app.use(notFound);
 app.use(errorHandler);

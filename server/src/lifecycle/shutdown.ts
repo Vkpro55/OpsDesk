@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import mongoose from 'mongoose';
+import { closeQueues } from '../jobs/queues.js';
 import { closeSockets } from '../sockets/index.js';
 import redis from '../utils/redis.js';
 
@@ -15,6 +16,7 @@ async function shutdown(server: Server, signal: NodeJS.Signals) {
 
   server.close(async (err) => {
     try {
+      await closeQueues();
       await mongoose.connection.close();
       await redis.quit();
       process.exit(err ? 1 : 0);
