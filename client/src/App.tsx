@@ -9,6 +9,7 @@ import { MyTickets } from './pages/MyTickets'
 import { NewTicket } from './pages/NewTicket'
 import { Settings } from './pages/Settings'
 import { SignIn } from './pages/SignIn'
+import { TicketDetail } from './pages/TicketDetail'
 import { Tickets } from './pages/Tickets'
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
       <Route path="/invite/:token" element={<AcceptInvite />} />
       <Route element={<StaffLayout />}>
         <Route path="/tickets" element={<Tickets />} />
+        <Route path="/tickets/:id" element={<TicketDetail />} />
         <Route path="/members" element={<Members />} />
         <Route path="/settings" element={<Settings />} />
       </Route>

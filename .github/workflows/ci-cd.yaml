@@ -26,17 +26,21 @@ jobs:
             server/package-lock.json
             client/package-lock.json
 
-      - name: Lint server
+      # Typecheck here: dev (tsx) and vitest strip types without checking,
+      # so otherwise the first strict compile is inside the Docker build.
+      - name: Lint and typecheck server
         working-directory: server
         run: |
           npm ci
           npm run lint
+          npm run typecheck
 
-      - name: Lint client
+      - name: Lint and typecheck client
         working-directory: client
         run: |
           npm ci
           npm run lint
+          npm run typecheck
 
   build-server:
     needs: lint

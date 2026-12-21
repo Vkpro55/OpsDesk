@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { Chip } from '../components/ui/Chip'
 import { FormError } from '../components/ui/FormError'
 import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
@@ -273,20 +274,9 @@ function CategoryChips({ initial }: { initial: string[] }) {
     <div className="flex flex-col gap-3">
       <ul className="flex flex-wrap gap-2">
         {items.map((c) => (
-          <li key={c} className="flex h-8 items-center gap-1 rounded-full bg-neutral-bg pr-1 pl-3 text-label text-neutral-fg">
-            {c}
+          <Chip key={c} label={c} onRemove={() => setItems(items.filter((x) => x !== c))}>
             <input type="hidden" name="categories" value={c} />
-            <button
-              type="button"
-              aria-label={`Remove ${c}`}
-              onClick={() => setItems(items.filter((x) => x !== c))}
-              className="grid size-6 place-items-center rounded-full hover:bg-border"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
-          </li>
+          </Chip>
         ))}
         {items.length === 0 && <li className="text-sm text-fg-subtle">No categories yet.</li>}
       </ul>

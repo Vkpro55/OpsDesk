@@ -2,7 +2,7 @@ import { cn } from '../../lib/cn'
 
 interface Props<T extends string> {
   label: string
-  tabs: { id: T; label: string; count: number }[]
+  tabs: { id: T; label: string; count?: number }[]
   active: T
   onChange: (id: T) => void
 }
@@ -25,14 +25,16 @@ export function Tabs<T extends string>({ label, tabs, active, onChange }: Props<
             )}
           >
             {tab.label}
-            <span
-              className={cn(
-                'rounded-full px-2 text-xs',
-                selected ? 'bg-progress-bg text-progress-fg' : 'bg-neutral-bg text-neutral-fg',
-              )}
-            >
-              {tab.count}
-            </span>
+            {tab.count !== undefined && (
+              <span
+                className={cn(
+                  'rounded-full px-2 text-xs',
+                  selected ? 'bg-progress-bg text-progress-fg' : 'bg-neutral-bg text-neutral-fg',
+                )}
+              >
+                {tab.count}
+              </span>
+            )}
           </button>
         )
       })}

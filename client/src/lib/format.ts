@@ -22,11 +22,13 @@ const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-dig
 // "24 Nov"
 export const shortDate = (iso: string) => dayMonth.format(new Date(iso))
 
+// "24 Nov, 09:12"
+export const dateTime = (iso: string) => `${shortDate(iso)}, ${clock.format(new Date(iso))}`
+
 // "09:12" today, "24 Nov, 09:12" on other days
 export function messageTime(iso: string, now = new Date()) {
   const date = new Date(iso)
-  const time = clock.format(date)
-  return date.toDateString() === now.toDateString() ? time : `${dayMonth.format(date)}, ${time}`
+  return date.toDateString() === now.toDateString() ? clock.format(date) : dateTime(iso)
 }
 
 export const initials = (name: string) =>

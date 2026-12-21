@@ -21,5 +21,6 @@ const membershipSchema = new Schema(
 
 membershipSchema.index({ orgId: 1, userId: 1 }, { unique: true });
 membershipSchema.index({ userId: 1 });
+membershipSchema.index({ orgId: 1, role: 1, status: 1, openTicketCount: 1 });
 
 export const Membership = model('Membership', membershipSchema);

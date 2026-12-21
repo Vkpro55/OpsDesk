@@ -12,8 +12,17 @@ export const TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
   closed: [],
 };
 
+// Customers can't move status by hand, except reopening a resolved ticket.
+const CUSTOMER_MOVES: Partial<Record<TicketStatus, readonly TicketStatus[]>> = {
+  resolved: ['open'],
+};
+
 export const canTransition = (from: TicketStatus, to: TicketStatus) =>
   TRANSITIONS[from].includes(to);
+
+// What this role may pick by hand; the UI shows only these "Move to" buttons.
+export const allowedMoves = (from: TicketStatus, role: Role) =>
+  role === 'customer' ? (CUSTOMER_MOVES[from] ?? []) : TRANSITIONS[from];
 
 export function assertTransition(
   from: TicketStatus,
@@ -27,7 +36,7 @@ export function assertTransition(
       `A ticket can't move from ${from} to ${to}.`,
       { from, to, allowed: TRANSITIONS[from] },
     );
-  if (role === 'customer' && !(from === 'resolved' && to === 'open'))
+  if (!allowedMoves(from, role).includes(to))
     throw new AppError(
       'FORBIDDEN',
       403,

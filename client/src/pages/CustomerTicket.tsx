@@ -12,11 +12,11 @@ import { cn } from '../lib/cn'
 export function CustomerTicket() {
   const { id } = useParams()
   const meId = useSession().session!.user.id
-  const { state, reply, replyAction, replying, reopen, busy, actionError } = useTicket(id!)
+  const { state, reply, replyAction, replying, move, busy, actionError } = useTicket(id!)
   const replyId = useId()
 
   return (
-    <main className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-190 flex-col gap-6 px-4 py-8">
       <Link to="/portal" className="text-label">
         ← My tickets
       </Link>
@@ -43,6 +43,16 @@ export function CustomerTicket() {
               </span>
             </div>
           </header>
+
+          {state.ticket.related?.mergedInto && (
+            <p className="rounded-md bg-info-bg px-4 py-3 text-sm text-info-fg">
+              We merged this ticket into{' '}
+              <Link to={`/portal/tickets/${state.ticket.related.mergedInto.id}`}>
+                #{state.ticket.related.mergedInto.number}
+              </Link>
+              , together with your other request about the same problem. Please continue there.
+            </p>
+          )}
 
           <ol className="flex flex-col gap-5">
             {customerThread(state.ticket, state.items, meId).map((row) =>
@@ -98,10 +108,10 @@ export function CustomerTicket() {
           )}
           <FormError message={reply.formError ?? reply.fieldErrors.body} />
 
-          {state.ticket.status === 'resolved' && (
+          {state.ticket.allowedMoves.includes('open') && (
             <div className="flex flex-wrap items-center gap-3 text-sm text-fg-muted">
               <span className="flex-1">We marked this as resolved. Still not fixed? Reopen it, or just reply.</span>
-              <Button variant="secondary" onClick={reopen} disabled={busy}>
+              <Button variant="secondary" onClick={() => move('open')} disabled={busy}>
                 Reopen
               </Button>
             </div>

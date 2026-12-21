@@ -2,8 +2,10 @@ import type { Types } from 'mongoose';
 import { getContext } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
 import { Membership, outranks, type Role } from '../models/membership.js';
+import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import { toInviteDto } from './invites.js';
+import { unassignOpenTickets } from './tickets.js';
 
 // Membership has no tenant plugin (login reads it across orgs), so every
 // query here filters orgId from the auth context by hand.
@@ -75,9 +77,12 @@ export async function changeRole(id: string, role: Role) {
 
 // Soft delete: past tickets and messages keep the name. The tenancy middleware
 // and refresh rotation only accept 'active', so this signs them out at once.
-// Their open tickets go back to Unassigned in 4.7.
+// Their open tickets go back to Unassigned in the same transaction.
 export async function removeMember(id: string) {
   const member = await findManageable(id);
-  member.status = 'removed';
-  await member.save();
+  await withTransaction(async () => {
+    member.status = 'removed';
+    await member.save();
+    await unassignOpenTickets(String(member.userId));
+  });
 }

@@ -10,7 +10,7 @@ Read before any change in `client/`. Agreed 2026-11-27.
 ## Design system (`client/src/index.css`)
 - Tailwind v4 `@theme`. Default palette is disabled (`--color-*: initial`): only semantic tokens exist, so `bg-indigo-600` won't compile. Need a new color → add a token.
 - Colors are exact design hexes (Tailwind v4's own palette differs from the design).
-- Tokens: `primary`, `primary-hover`, `primary-soft`, `on-primary`, `fg`, `fg-muted`, `fg-subtle`, `fg-disabled`, `border`, `border-strong`, `border-input`, `surface`, `canvas`, `danger`, `danger-fg`, badge tones `info|progress|neutral|ok|warn|bad` as `-bg`/`-fg`.
+- Tokens: `primary`, `primary-hover`, `primary-soft`, `on-primary`, `fg`, `fg-muted`, `fg-subtle`, `fg-disabled`, `border`, `border-strong`, `border-input`, `surface`, `canvas`, `danger`, `danger-fg`, badge tones `info|progress|neutral|ok|warn|bad` as `-bg`/`-fg`, plus `warn-border` (internal notes).
 - Custom type: `text-label` (13/18), `text-overline` (11/16). Shadow: `shadow-card`.
 - Spacing, radius, other text sizes: Tailwind defaults (they already match the design). Don't redefine.
 - Focus ring is global in `@layer base`. Don't add per-component focus styles.

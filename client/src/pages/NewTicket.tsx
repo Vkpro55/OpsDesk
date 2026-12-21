@@ -17,7 +17,7 @@ export function NewTicket() {
   const categoryNote = useId()
 
   return (
-    <main className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-160 flex-col gap-6 px-4 py-8">
       <PageHeader title="New ticket" description="Tell us what's going on. We'll reply here." />
 
       <form action={action} className="flex flex-col gap-5 rounded-lg bg-surface p-6">

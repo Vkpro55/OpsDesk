@@ -20,7 +20,7 @@ export function MyTickets() {
   const { counts, page, loadingMore, loadMore } = useMyTickets(tab)
 
   return (
-    <main className="mx-auto flex w-full max-w-[880px] flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-220 flex-col gap-6 px-4 py-8">
       <PageHeader title="My tickets" actions={<LinkButton to="/portal/new">New ticket</LinkButton>} />
 
       {counts && (

@@ -2,16 +2,26 @@ import { Types, type QueryFilter } from 'mongoose';
 import { getContext } from '../middleware/requestContext.js';
 import { Counter } from '../models/counter.js';
 import { Membership } from '../models/membership.js';
-import type { VISIBILITIES } from '../models/message.js';
-import { Organization, type PRIORITIES } from '../models/organization.js';
+import { Message, type VISIBILITIES } from '../models/message.js';
+import {
+  Organization,
+  type AUTO_ASSIGN_MODES,
+  type PRIORITIES,
+} from '../models/organization.js';
 import { TICKET_STATUSES, Ticket } from '../models/ticket.js';
 import { TicketEvent } from '../models/ticketEvent.js';
+import { User } from '../models/user.js';
 import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
-import { assertTransition, type TicketStatus } from './ticketStateMachine.js';
+import {
+  allowedMoves,
+  assertTransition,
+  type TicketStatus,
+} from './ticketStateMachine.js';
 
 export type TicketDoc = InstanceType<typeof Ticket>;
+type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 
 export interface NewTicket {
   subject: string;
@@ -22,13 +32,25 @@ export interface NewTicket {
 }
 
 const FIRST_TICKET_NUMBER = 1001;
+const OPEN_STATUSES: TicketStatus[] = ['open', 'in_progress', 'waiting_on_customer'];
 
 export const viewer = (): Viewer & { orgId: string } => {
   const { orgId, userId, role } = getContext()!;
   return { orgId: orgId!, userId: userId!, role: role! };
 };
 
-export const toTicketDTO = (t: TicketDoc, v: Viewer) => ({
+// userId -> name for every requester and assignee, in one query.
+export async function namesFor(tickets: TicketDoc[]) {
+  const ids = tickets.flatMap((t) => [t.requesterId, t.assigneeId]).filter(Boolean);
+  const users = await User.find({ _id: { $in: ids } }).select('name');
+  return new Map(users.map((u) => [u.id as string, u.name]));
+}
+
+export const toTicketDTO = (
+  t: TicketDoc,
+  v: Viewer,
+  names: Map<string, string>,
+) => ({
   id: t.id as string,
   number: t.number,
   subject: t.subject,
@@ -38,14 +60,17 @@ export const toTicketDTO = (t: TicketDoc, v: Viewer) => ({
   category: t.category,
   tags: t.tags,
   requesterId: String(t.requesterId),
+  requesterName: names.get(String(t.requesterId)) ?? null,
   assigneeId: t.assigneeId ? String(t.assigneeId) : null,
+  assigneeName: t.assigneeId ? (names.get(String(t.assigneeId)) ?? null) : null,
   mergedInto: t.mergedInto ? String(t.mergedInto) : null,
   links: t.links.map(String),
+  allowedMoves: allowedMoves(t.status as TicketStatus, v.role),
   seq: t.seq,
   lastActivityAt: t.lastActivityAt,
   createdAt: t.createdAt,
   updatedAt: t.updatedAt,
-  ...(v.role !== 'customer' && { sla: t.sla?.toObject() ?? null }),
+  ...(v.role !== 'customer' && { sla: t.sla ?? null }),
 });
 
 async function resolveRequester(me: Viewer & { orgId: string }, id?: string) {
@@ -66,14 +91,85 @@ async function resolveRequester(me: Viewer & { orgId: string }, id?: string) {
   return id;
 }
 
+// Membership has no tenant plugin (ADR-017): every query below filters orgId by hand.
+async function staffName(orgId: string, userId: string) {
+  const isStaff = await Membership.exists({
+    orgId,
+    userId,
+    role: { $ne: 'customer' },
+    status: 'active',
+  });
+  if (!isStaff)
+    throw new AppError(
+      'INVALID_ASSIGNEE',
+      400,
+      'The assignee must be an active agent, manager or owner of this organization.',
+    );
+  return (await User.findById(userId).select('name'))!.name;
+}
+
+// Call inside a transaction. Active agents only.
+// ponytail: "active", not "online"; filter by presence once it exists (5.6).
+async function pickAgent(orgId: string, mode: AutoAssignMode) {
+  const agents = { orgId, role: 'agent', status: 'active' } as const;
+  if (mode === 'least_loaded') {
+    const least = await Membership.findOne(agents).sort({
+      openTicketCount: 1,
+      userId: 1,
+    });
+    return least ? String(least.userId) : null;
+  }
+  const all = await Membership.find(agents).sort({ userId: 1 }).select('userId');
+  if (!all.length) return null;
+  const turn = await Counter.findOneAndUpdate(
+    { key: 'roundRobin' },
+    { $inc: { value: 1 } },
+    { new: true, upsert: true },
+  );
+  return String(all[(turn!.value - 1) % all.length]!.userId);
+}
+
+// A ticket counts toward its assignee's openTicketCount while it's open,
+// in progress or waiting. Call inside the same transaction as the change.
+async function shiftLoad(orgId: string, from: string | null, to: string | null) {
+  if (from === to) return;
+  if (from)
+    await Membership.updateOne({ orgId, userId: from }, { $inc: { openTicketCount: -1 } });
+  if (to)
+    await Membership.updateOne({ orgId, userId: to }, { $inc: { openTicketCount: 1 } });
+}
+
+const loadOwner = (t: TicketDoc) =>
+  t.assigneeId && OPEN_STATUSES.includes(t.status as TicketStatus)
+    ? String(t.assigneeId)
+    : null;
+
+const assignmentChange = (
+  from: string | null,
+  to: string | null,
+  toName: string | null,
+  auto?: AutoAssignMode,
+): Change => ({
+  type: 'assignment.changed',
+  payload: { from, to, toName, ...(auto && { auto }) },
+  visibility: 'public',
+});
+
+function assertCategory(categories: string[], category: string) {
+  if (!categories.includes(category))
+    throw new AppError('INVALID_CATEGORY', 400, 'Pick a category from the list.', {
+      allowed: categories,
+    });
+}
+
 export async function createTicket({ requesterId, ...input }: NewTicket) {
   const me = viewer();
-  const org = await Organization.findById(me.orgId).select('settings.categories');
-  if (!org!.settings.categories.includes(input.category))
-    throw new AppError('INVALID_CATEGORY', 400, 'Pick a category from the list.', {
-      allowed: org!.settings.categories,
-    });
+  const org = await Organization.findById(me.orgId).select(
+    'settings.categories settings.autoAssignMode',
+  );
+  assertCategory(org!.settings.categories, input.category);
   const requester = await resolveRequester(me, requesterId);
+  const mode = org!.settings.autoAssignMode as AutoAssignMode;
 
   const ticket = await withTransaction(async () => {
     const counter = await Counter.findOneAndUpdate(
@@ -81,24 +177,34 @@ export async function createTicket({ requesterId, ...input }: NewTicket) {
       { $inc: { value: 1 } },
       { new: true, upsert: true },
     );
+    const assigneeId = mode === 'off' ? null : await pickAgent(me.orgId, mode);
     const ticket = await Ticket.create({
       ...input,
       number: FIRST_TICKET_NUMBER - 1 + counter!.value,
       requesterId: requester,
+      assigneeId,
       status: 'open',
-      seq: 1,
+      seq: assigneeId ? 2 : 1,
     });
-    await TicketEvent.create({
-      ticketId: ticket._id,
-      seq: 1,
-      type: 'ticket.created',
-      payload: { number: ticket.number, subject: ticket.subject },
-      visibility: 'public',
-      actorId: me.userId,
-    });
+    const events: (Change & { seq: number })[] = [
+      {
+        seq: 1,
+        type: 'ticket.created',
+        payload: { number: ticket.number, subject: ticket.subject },
+        visibility: 'public',
+      },
+    ];
+    if (assigneeId) {
+      const name = (await User.findById(assigneeId).select('name'))!.name;
+      events.push({ seq: 2, ...assignmentChange(null, assigneeId, name, mode) });
+      await shiftLoad(me.orgId, null, assigneeId);
+    }
+    await TicketEvent.insertMany(
+      events.map((e) => ({ ...e, ticketId: ticket._id, actorId: me.userId })),
+    );
     return ticket;
   });
-  return toTicketDTO(ticket, me);
+  return toTicketDTO(ticket, me, await namesFor([ticket]));
 }
 
 export async function findVisibleTicket(id: string, me: Viewer) {
@@ -108,9 +214,26 @@ export async function findVisibleTicket(id: string, me: Viewer) {
   return ticket;
 }
 
+// The detail view also gets number, subject and status of the merge target and
+// linked tickets, limited to the ones the viewer may open.
 export async function getTicket(id: string) {
   const me = viewer();
-  return toTicketDTO(await findVisibleTicket(id, me), me);
+  const ticket = await findVisibleTicket(id, me);
+  const ids = ticket.mergedInto ? [...ticket.links, ticket.mergedInto] : ticket.links;
+  const others = (
+    await Ticket.find({ _id: { $in: ids } }).select('number subject status requesterId')
+  ).filter((t) => canViewTicket(me, t));
+  const brief = (ref: unknown) => {
+    const t = others.find((o) => o._id.equals(String(ref)));
+    return t ? { id: t.id as string, number: t.number, subject: t.subject, status: t.status } : null;
+  };
+  return {
+    ...toTicketDTO(ticket, me, await namesFor([ticket])),
+    related: {
+      mergedInto: ticket.mergedInto ? brief(ticket.mergedInto) : null,
+      links: ticket.links.map(brief).filter(Boolean),
+    },
+  };
 }
 
 export interface Change {
@@ -119,13 +242,20 @@ export interface Change {
   visibility: (typeof VISIBILITIES)[number];
 }
 
-// Call inside a transaction. One event per change, numbered from the ticket's
-// seq; a concurrent change to the same ticket write-conflicts and retries.
+// Call inside a transaction, with `ticket` read in it. One event per change,
+// numbered from the ticket's seq; a concurrent change to the same ticket
+// write-conflicts and retries. Every status and assignee change goes through
+// here, so this is also the one place that keeps openTicketCount right.
 export async function recordChanges(
   ticket: TicketDoc,
-  me: Viewer,
+  me: Viewer & { orgId: string },
   changes: Change[],
-  $set: { status?: TicketStatus } = {},
+  $set: {
+    status?: TicketStatus;
+    assigneeId?: string | null;
+    mergedInto?: string;
+    links?: Types.ObjectId[];
+  } & TicketEdit = {},
 ) {
   const updated = await Ticket.findByIdAndUpdate(
     ticket._id,
@@ -135,6 +265,7 @@ export async function recordChanges(
     },
     { new: true },
   );
+  await shiftLoad(me.orgId, loadOwner(ticket), loadOwner(updated!));
   const first = updated!.seq - changes.length + 1;
   await TicketEvent.insertMany(
     changes.map((c, i) => ({
@@ -160,23 +291,212 @@ export async function changeStatus(id: string, to: TicketStatus) {
       { status: to },
     );
   });
-  return toTicketDTO(ticket, me);
+  return toTicketDTO(ticket, me, await namesFor([ticket]));
 }
 
+// Agents may only take an unassigned ticket or let go of their own;
+// managers and owners may assign anyone (roles table).
+export async function assignTicket(id: string, assigneeId: string | null) {
+  const me = viewer();
+  const toName = assigneeId ? await staffName(me.orgId, assigneeId) : null;
+  const ticket = await withTransaction(async () => {
+    const ticket = await findVisibleTicket(id, me);
+    const from = ticket.assigneeId ? String(ticket.assigneeId) : null;
+    if (from === assigneeId) return ticket;
+    if (ticket.status === 'closed')
+      throw new AppError('TICKET_CLOSED', 409, "A closed ticket can't be reassigned.");
+    const selfOrNobody = (u: string | null) => u === null || u === me.userId;
+    if (me.role === 'agent' && !(selfOrNobody(from) && selfOrNobody(assigneeId)))
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        "Agents can only take unassigned tickets or unassign their own. Ask a manager to reassign someone else's ticket.",
+      );
+    return recordChanges(ticket, me, [assignmentChange(from, assigneeId, toName)], {
+      assigneeId,
+    });
+  });
+  return toTicketDTO(ticket, me, await namesFor([ticket]));
+}
+
+export interface TicketEdit {
+  priority?: (typeof PRIORITIES)[number];
+  category?: string;
+  tags?: string[];
+}
+
+// Staff only (route). Tags arrive trimmed, lowercased and de-duplicated (zod).
+// Status is not editable here: it only moves through changeStatus.
+export async function editTicket(id: string, edit: TicketEdit) {
+  const me = viewer();
+  if (edit.category !== undefined) {
+    const org = await Organization.findById(me.orgId).select('settings.categories');
+    assertCategory(org!.settings.categories, edit.category);
+  }
+  const ticket = await withTransaction(async () => {
+    const ticket = await findVisibleTicket(id, me);
+    const changes: Change[] = [];
+    const $set: TicketEdit = {};
+    for (const field of ['priority', 'category'] as const) {
+      const to = edit[field];
+      if (to === undefined || to === ticket[field]) continue;
+      changes.push({
+        type: `${field}.changed`,
+        payload: { from: ticket[field], to },
+        visibility: 'public',
+      });
+      Object.assign($set, { [field]: to });
+    }
+    // TODO(7.2): a priority change recomputes the SLA due dates here.
+    if (edit.tags) {
+      const added = edit.tags.filter((t) => !ticket.tags.includes(t));
+      const removed = ticket.tags.filter((t) => !edit.tags!.includes(t));
+      if (added.length || removed.length) {
+        changes.push({ type: 'tags.changed', payload: { added, removed }, visibility: 'internal' });
+        $set.tags = edit.tags;
+      }
+    }
+    return changes.length ? recordChanges(ticket, me, changes, $set) : ticket;
+  });
+  return toTicketDTO(ticket, me, await namesFor([ticket]));
+}
+
+// All or nothing: messages move, tags combine, the source closes (through the
+// state machine, so an in-progress source must be moved first) and both tickets
+// get an event. Same requester only: otherwise one customer's messages would
+// show up in another customer's ticket. Different requesters → link instead.
+export async function mergeTickets(id: string, targetId: string) {
+  const me = viewer();
+  if (id === targetId)
+    throw new AppError('INVALID_MERGE', 400, "A ticket can't be merged into itself.");
+  const source = await withTransaction(async () => {
+    const source = await findVisibleTicket(id, me);
+    const target = await findVisibleTicket(targetId, me);
+    if (target.status === 'closed')
+      throw new AppError('TICKET_CLOSED', 409, "You can't merge into a closed ticket.");
+    if (String(source.requesterId) !== String(target.requesterId))
+      throw new AppError(
+        'MERGE_REQUESTER_MISMATCH',
+        409,
+        'Only tickets from the same requester can be merged. Link them as related instead.',
+      );
+    const from = source.status as TicketStatus;
+    assertTransition(from, 'closed', me.role);
+
+    const moved = await Message.updateMany(
+      { ticketId: source._id },
+      { $set: { ticketId: target._id } },
+    );
+    const tags = [...new Set([...target.tags, ...source.tags])];
+    await recordChanges(
+      target,
+      me,
+      [
+        {
+          type: 'ticket.merged_in',
+          payload: { from: id, fromNumber: source.number, messages: moved.modifiedCount },
+          visibility: 'public',
+        },
+      ],
+      tags.length > target.tags.length ? { tags } : {},
+    );
+    return recordChanges(
+      source,
+      me,
+      [
+        {
+          type: 'ticket.merged',
+          payload: { into: targetId, intoNumber: target.number },
+          visibility: 'public',
+        },
+        { type: 'status.changed', payload: { from, to: 'closed' }, visibility: 'public' },
+      ],
+      { status: 'closed', mergedInto: targetId },
+    );
+  });
+  return toTicketDTO(source, me, await namesFor([source]));
+}
+
+const linkChange = (other: TicketDoc): Change => ({
+  type: 'ticket.linked',
+  payload: { ticketId: other.id as string, number: other.number },
+  visibility: 'internal',
+});
+
+// Both tickets list each other; no status change. Already linked = no-op.
+export async function linkTickets(id: string, otherId: string) {
+  const me = viewer();
+  if (id === otherId)
+    throw new AppError('INVALID_LINK', 400, "A ticket can't be linked to itself.");
+  const ticket = await withTransaction(async () => {
+    const ticket = await findVisibleTicket(id, me);
+    const other = await findVisibleTicket(otherId, me);
+    if (ticket.links.some((l) => l.equals(other._id))) return ticket;
+    await recordChanges(other, me, [linkChange(ticket)], {
+      links: [...other.links, ticket._id],
+    });
+    return recordChanges(ticket, me, [linkChange(other)], {
+      links: [...ticket.links, other._id],
+    });
+  });
+  return toTicketDTO(ticket, me, await namesFor([ticket]));
+}
+
+// Call inside a transaction: a removed member's open tickets go back to Unassigned.
+// ponytail: one write per ticket; fine for one person's open queue, batch if it gets big.
+export async function unassignOpenTickets(userId: string) {
+  const me = viewer();
+  const tickets = await Ticket.find({
+    assigneeId: userId,
+    status: { $in: OPEN_STATUSES },
+  });
+  for (const t of tickets)
+    await recordChanges(t, me, [assignmentChange(userId, null, null)], {
+      assigneeId: null,
+    });
+}
+
+type Bucket = { status: TicketStatus; assignee: 'none' | 'me' | 'other' };
+
+// One aggregation for every count on the queue and the portal tabs.
 // ponytail: counts the org's whole index per call; cache in Redis (M8) if the queue page gets slow.
 export async function countTickets() {
   const me = viewer();
-  const mine =
-    me.role === 'customer'
-      ? [{ $match: { requesterId: new Types.ObjectId(me.userId) } }]
-      : [];
-  const rows = await Ticket.aggregate<{ _id: TicketStatus; n: number }>([
-    ...mine,
-    { $group: { _id: '$status', n: { $sum: 1 } } },
+  const meId = new Types.ObjectId(me.userId);
+  const own =
+    me.role === 'customer' ? [{ $match: { requesterId: meId } }] : [];
+  const rows = await Ticket.aggregate<{ _id: Bucket; n: number }>([
+    ...own,
+    {
+      $group: {
+        _id: {
+          status: '$status',
+          assignee: {
+            $switch: {
+              branches: [
+                { case: { $eq: ['$assigneeId', null] }, then: 'none' },
+                { case: { $eq: ['$assigneeId', meId] }, then: 'me' },
+              ],
+              default: 'other',
+            },
+          },
+        },
+        n: { $sum: 1 },
+      },
+    },
   ]);
-  return Object.fromEntries(
-    TICKET_STATUSES.map((s) => [s, rows.find((r) => r._id === s)?.n ?? 0]),
-  ) as Record<TicketStatus, number>;
+  const sum = (keep: (b: Bucket) => boolean) =>
+    rows.filter((r) => keep(r._id)).reduce((total, r) => total + r.n, 0);
+  const openWith = (assignee: Bucket['assignee']) =>
+    sum((b) => b.assignee === assignee && OPEN_STATUSES.includes(b.status));
+
+  return {
+    ...(Object.fromEntries(
+      TICKET_STATUSES.map((s) => [s, sum((b) => b.status === s)]),
+    ) as Record<TicketStatus, number>),
+    unassigned: openWith('none'),
+    mine: openWith('me'),
+  };
 }
 
 // Cursor = "<updatedAt ms>_<id>" of the last item; the next page is everything
@@ -185,15 +505,21 @@ export async function listTickets({
   cursor,
   limit,
   status,
+  assignee,
+  requester,
 }: {
   cursor?: string;
   limit: number;
   status?: TicketStatus[];
+  assignee?: 'me' | 'none';
+  requester?: string;
 }) {
   const me = viewer();
   const filter: QueryFilter<TicketDoc> = {};
   if (me.role === 'customer') filter.requesterId = me.userId;
+  else if (requester) filter.requesterId = requester;
   if (status?.length) filter.status = { $in: status };
+  if (assignee) filter.assigneeId = assignee === 'me' ? me.userId : null;
   if (cursor) {
     const [ms, id] = cursor.split('_');
     const updatedAt = new Date(Number(ms));
@@ -207,8 +533,9 @@ export async function listTickets({
     .limit(limit + 1);
   const items = found.slice(0, limit);
   const last = items.at(-1);
+  const names = await namesFor(items);
   return {
-    items: items.map((t) => toTicketDTO(t, me)),
+    items: items.map((t) => toTicketDTO(t, me, names)),
     nextCursor:
       found.length > limit && last
         ? `${last.updatedAt.getTime()}_${last.id}`

@@ -1,5 +1,6 @@
 import { post } from '../../lib/api'
 import { toFormErrors, type FormErrors } from '../../lib/formErrors'
+import { capitalize } from '../../lib/format'
 
 export const STATUSES = ['open', 'in_progress', 'waiting_on_customer', 'resolved', 'closed'] as const
 export type Status = (typeof STATUSES)[number]
@@ -15,19 +16,33 @@ export interface Ticket {
   category: string
   tags: string[]
   requesterId: string
+  requesterName: string | null
   assigneeId: string | null
+  assigneeName: string | null
+  // The "Move to" choices for the viewer, from the server's state machine.
+  allowedMoves: Status[]
+  mergedInto: string | null
+  links: string[]
+  // GET /tickets/:id only: the merge target and linked tickets the viewer may open.
+  related?: { mergedInto: TicketRef | null; links: TicketRef[] }
   seq: number
   lastActivityAt: string
   createdAt: string
   updatedAt: string
 }
 
+export type TicketRef = Pick<Ticket, 'id' | 'number' | 'subject' | 'status'>
+
+// PATCH /tickets/:id. Tags are sent whole; the server lowercases and de-duplicates them.
+export type TicketEdit = Partial<Pick<Ticket, 'priority' | 'category' | 'tags'>>
+
 export interface TicketPage {
   items: Ticket[]
   nextCursor: string | null
 }
 
-export type StatusCounts = Record<Status, number>
+// unassigned / mine count open, in progress and waiting tickets only.
+export type StatusCounts = Record<Status, number> & { unassigned: number; mine: number }
 
 export type ThreadItem =
   | {
@@ -86,6 +101,47 @@ export type PortalTab = keyof typeof PORTAL_TABS
 export const tabCount = (counts: StatusCounts, tab: PortalTab) =>
   PORTAL_TABS[tab].reduce((sum, status) => sum + counts[status], 0)
 
+export interface TicketQuery {
+  status: readonly Status[]
+  assignee?: 'me' | 'none'
+}
+
+export const STAFF_TABS = {
+  mine: { label: 'My open', query: { status: PORTAL_TABS.open, assignee: 'me' }, count: (c) => c.mine },
+  unassigned: {
+    label: 'Unassigned',
+    query: { status: PORTAL_TABS.open, assignee: 'none' },
+    count: (c) => c.unassigned,
+  },
+  all_open: { label: 'All open', query: { status: PORTAL_TABS.open }, count: (c) => tabCount(c, 'open') },
+} satisfies Record<string, { label: string; query: TicketQuery; count: (c: StatusCounts) => number }>
+
+export type StaffTab = keyof typeof STAFF_TABS
+
+export const ticketsUrl = ({ status, assignee }: TicketQuery, cursor?: string) =>
+  `/tickets?${new URLSearchParams({ status: status.join(','), ...(assignee && { assignee }), ...(cursor && { cursor }) })}`
+
+export type RelateMode = 'merge' | 'link'
+
+// Merge: only the requester's tickets that aren't closed (the server allows nothing else).
+// Link: the 100 most recently updated tickets.
+// ponytail: search filters those 100 in the browser; use the server's `q` once it exists (8.1).
+export const candidatesUrl = (requesterId: string, mode: RelateMode) =>
+  `/tickets?${new URLSearchParams(
+    mode === 'merge'
+      ? { requester: requesterId, status: 'open,in_progress,waiting_on_customer,resolved', limit: '100' }
+      : { limit: '100' },
+  )}`
+
+// Search by number ("4829", "#48") or subject words; same requester first.
+export function rankCandidates(ticket: Ticket, items: Ticket[], search: string, mode: RelateMode) {
+  const q = search.trim().toLowerCase().replace(/^#/, '')
+  return items
+    .filter((t) => t.id !== ticket.id && (mode === 'merge' || !ticket.links.includes(t.id)))
+    .filter((t) => !q || String(t.number).startsWith(q) || t.subject.toLowerCase().includes(q))
+    .sort((a, b) => Number(b.requesterId === ticket.requesterId) - Number(a.requesterId === ticket.requesterId))
+}
+
 export type ThreadRow =
   | { kind: 'message'; id: string; mine: boolean; name: string; at: string; body: string }
   | { kind: 'activity'; id: string; text: string; at: string }
@@ -112,6 +168,85 @@ export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string
     }
   }
   return rows
+}
+
+export type StaffRow =
+  | { kind: 'message'; id: string; name: string; meta: string; note: boolean; at: string; body: string }
+  | { kind: 'activity'; id: string; text: string; at: string }
+
+// What staff see: everything, notes marked, status changes with who made them.
+export function staffThread(ticket: Ticket, items: ThreadItem[]): StaffRow[] {
+  const requester = ticket.requesterName ?? 'Customer'
+  const rows: StaffRow[] = [
+    {
+      kind: 'message',
+      id: 'description',
+      name: requester,
+      meta: 'Customer',
+      note: false,
+      at: ticket.createdAt,
+      body: ticket.description,
+    },
+  ]
+  for (const item of items) {
+    if (item.kind === 'message') {
+      const note = item.visibility === 'internal'
+      rows.push({
+        kind: 'message',
+        id: item.id,
+        name: item.authorName ?? 'Unknown',
+        meta: note ? '' : item.authorId === ticket.requesterId ? 'Customer' : 'Agent',
+        note,
+        at: item.createdAt,
+        body: item.body,
+      })
+    } else if (item.type === 'status.changed') {
+      const { from, to } = item.payload as { from: Status; to: Status }
+      rows.push({
+        kind: 'activity',
+        id: item.id,
+        text: `${item.actorName ?? 'Someone'} changed status ${statusLabel(from, 'staff')} → ${statusLabel(to, 'staff')}`,
+        at: item.createdAt,
+      })
+    } else if (item.type === 'assignment.changed') {
+      rows.push({ kind: 'activity', id: item.id, text: assignmentText(item.actorName, item.payload), at: item.createdAt })
+    } else if (EVENT_LINES[item.type]) {
+      rows.push({
+        kind: 'activity',
+        id: item.id,
+        text: `${item.actorName ?? 'Someone'} ${EVENT_LINES[item.type](item.payload)}`,
+        at: item.createdAt,
+      })
+    }
+  }
+  return rows
+}
+
+const listOf = (word: string, items: string[]) => `${word} ${items.length > 1 ? 'tags' : 'tag'} ${items.join(', ')}`
+
+const EVENT_LINES: Record<string, (payload: Record<string, unknown>) => string> = {
+  'ticket.merged': ({ intoNumber }) => `merged this ticket into #${intoNumber}`,
+  'ticket.merged_in': ({ fromNumber, messages }) =>
+    `merged #${fromNumber} into this ticket (${messages} ${messages === 1 ? 'message' : 'messages'} moved)`,
+  'ticket.linked': ({ number }) => `linked #${number} as related`,
+  'priority.changed': ({ from, to }) =>
+    `changed priority ${priorityLabel(from as Priority, 'staff')} → ${priorityLabel(to as Priority, 'staff')}`,
+  'category.changed': ({ from, to }) => `changed category ${capitalize(String(from))} → ${capitalize(String(to))}`,
+  'tags.changed': ({ added, removed }) =>
+    [
+      (added as string[]).length && listOf('added', added as string[]),
+      (removed as string[]).length && listOf('removed', removed as string[]),
+    ]
+      .filter(Boolean)
+      .join(' and '),
+}
+
+function assignmentText(actorName: string | null, payload: Record<string, unknown>) {
+  const { toName, auto } = payload as { toName: string | null; auto?: string }
+  const actor = actorName ?? 'Someone'
+  if (auto) return `Auto-assigned to ${toName} (${auto.replace('_', '-')})`
+  if (!toName) return `${actor} unassigned the ticket`
+  return toName === actorName ? `${actor} took the ticket` : `${actor} assigned the ticket to ${toName}`
 }
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? '')
@@ -144,10 +279,12 @@ export interface ReplyState extends FormErrors {
 
 export const emptyReply: ReplyState = { fieldErrors: {} }
 
+// The staff composer sends visibility; the customer form has none, so it's a public reply.
 export async function sendReply(ticketId: string, form: FormData): Promise<ReplyState> {
   const body = text(form, 'body')
+  const visibility = text(form, 'visibility') || 'public'
   try {
-    await post(`/tickets/${ticketId}/messages`, { body })
+    await post(`/tickets/${ticketId}/messages`, { body, visibility })
     return { fieldErrors: {} }
   } catch (err) {
     return { ...toFormErrors(err), body }

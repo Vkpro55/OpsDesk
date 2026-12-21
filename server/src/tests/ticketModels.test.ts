@@ -60,6 +60,7 @@ it('Org B cannot read, change or write into Org A tickets and messages', async (
     const del = await Message.deleteMany({ ticketId: ticket._id });
     expect(del.deletedCount).toBe(0);
 
+    // orgId is added by the tenant plugin, which Mongoose's inferred types can't see.
     await expect(
       Message.create({
         orgId: orgA,
@@ -67,7 +68,7 @@ it('Org B cannot read, change or write into Org A tickets and messages', async (
         authorId: user,
         body: 'sneaky',
         visibility: 'public',
-      }),
+      } as never),
     ).rejects.toThrow(/Cross-tenant/);
   });
 
@@ -92,7 +93,7 @@ it('two events cannot claim the same seq on one ticket', async () => {
     ticketId: new Types.ObjectId(),
     seq: 1,
     type: 'status_changed',
-    visibility: 'public',
+    visibility: 'public' as const,
   };
   await asA(() => TicketEvent.create(event));
   await expect(asA(() => TicketEvent.create(event))).rejects.toThrow(

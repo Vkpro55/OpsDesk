@@ -26,7 +26,7 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 |---|---|---|---|
 | GET | `/members` | – | `{ members: [{ id, userId, name, email, role, status, openTicketCount }], invites: [{ id, email, role, expiresAt, createdAt }] }`. Removed members are left out |
 | PATCH | `/members/:id` | `{ role }` (not `owner`) | `{ id, role }`. `403 OWNER_PROTECTED`, `403 FORBIDDEN`, `404 MEMBER_NOT_FOUND` |
-| DELETE | `/members/:id` | – | 204. Soft delete (`status: 'removed'`), signs them out at once. Same errors as PATCH |
+| DELETE | `/members/:id` | – | 204. Soft delete (`status: 'removed'`), signs them out at once, and their open tickets go back to Unassigned (one `assignment.changed` event each), all in one transaction. Same errors as PATCH |
 | POST | `/members/invites` | `{ email, role }` (not `owner`) | 201 invite. `403 FORBIDDEN`, `409 INVITE_EXISTS`, `409 ALREADY_MEMBER` (active or suspended member of this org; removed members can be re-invited) |
 | POST | `/members/invites/:id/resend` | – | 200 invite. New link, new 7-day expiry, old link stops working. `404 INVITE_NOT_FOUND` |
 
@@ -42,7 +42,7 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 - `businessHours`: `{ mon..sun: { open: 'HH:MM', close: 'HH:MM' } | null }` in the org's timezone; `null` = closed; close after open.
 - `slaPolicies`: exactly one per priority `urgent|high|medium|low`: `{ priority, firstResponseMins, resolutionMins }`. Whole **business** minutes > 0, resolution ≥ first response. New targets apply to new tickets only.
 - `categories`: up to 50 unique (case-insensitive) names, 1–40 chars.
-- `autoAssignMode`: `off|round_robin|least_loaded`.
+- `autoAssignMode`: `off|round_robin|least_loaded`. Applied on `POST /tickets` to active agents (not managers or owners): round-robin takes turns in `userId` order; least-loaded picks the lowest `openTicketCount`. No active agent → the ticket stays unassigned.
 
 ## Tickets (any member)
 Customers see and list only tickets they requested; agents, managers and owners see every ticket in the org (ADR-020).
@@ -50,22 +50,28 @@ Customers see and list only tickets they requested; agents, managers and owners 
 | Method | Path | Body / query | Response |
 |---|---|---|---|
 | POST | `/tickets` | `{ subject, description, category, priority?, requesterId? }` | 201 ticket. `priority`: `urgent\|high\|medium\|low` (default `medium`). `category` must be one of the org's categories, else `400 INVALID_CATEGORY`. `requesterId`: staff only (ignored for customers), an active customer of the org, else `400 INVALID_REQUESTER`; omitted = the caller |
-| GET | `/tickets` | `?limit=1..100` (default 25) `&cursor=` `&status=open,in_progress` (optional, comma-separated) | `{ items: [ticket], nextCursor }`, newest `updatedAt` first. Pass `nextCursor` back as `cursor` for the next page; `null` = last page |
-| GET | `/tickets/counts` | – | `{ open, in_progress, waiting_on_customer, resolved, closed }`: counts of the tickets the caller can see |
-| GET | `/tickets/:id` | – | ticket. `404 TICKET_NOT_FOUND` if missing **or** not visible to the caller |
+| GET | `/tickets` | `?limit=1..100` (default 25) `&cursor=` `&status=open,in_progress` (optional, comma-separated) `&assignee=me\|none` (optional) `&requester=<userId>` (optional, staff only; ignored for customers) | `{ items: [ticket], nextCursor }`, newest `updatedAt` first. Pass `nextCursor` back as `cursor` for the next page; `null` = last page |
+| GET | `/tickets/counts` | – | `{ open, in_progress, waiting_on_customer, resolved, closed, unassigned, mine }`: counts of the tickets the caller can see, from one aggregation. `unassigned` and `mine` count open, in-progress and waiting tickets only |
+| GET | `/tickets/:id` | – | ticket plus `related: { mergedInto: ref \| null, links: [ref] }`, where ref = `{ id, number, subject, status }`, listing only tickets the caller may open. `404 TICKET_NOT_FOUND` if missing **or** not visible to the caller |
+| PATCH | `/tickets/:id` | `{ priority?, category?, tags? }` (at least one; anything else, e.g. `status`, → 400) | 200 ticket. Agent and above (customers `403 FORBIDDEN`). `category` must be one of the org's categories (`400 INVALID_CATEGORY`). `tags`: up to 20, each 1–30 chars, sent whole (replaces the list), trimmed, lowercased and de-duplicated. One event per field that actually changed: `priority.changed` / `category.changed` `{ from, to }` (public), `tags.changed` `{ added, removed }` (internal). Nothing changed = no event. Status only moves through `/status` |
 
-Ticket: `{ id, number, subject, description, status, priority, category, tags, requesterId, assigneeId, mergedInto, links, seq, lastActivityAt, createdAt, updatedAt }`, plus `sla` for staff only. Numbers start at 1001 per org.
+Ticket: `{ id, number, subject, description, status, priority, category, tags, requesterId, requesterName, assigneeId, assigneeName, mergedInto, links, allowedMoves, seq, lastActivityAt, createdAt, updatedAt }`, plus `sla` for staff only. Numbers start at 1001 per org. `allowedMoves`: the statuses the caller may move it to by hand (staff: the state machine's moves; customers: `['open']` on a resolved ticket, else `[]`).
 
 ### Conversation and status
-All three return `404 TICKET_NOT_FOUND` when the caller can't see the ticket.
+All of these return `404 TICKET_NOT_FOUND` when the caller can't see a ticket involved.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/tickets/:id/messages` | – | `{ items }`, oldest first. Each item is `{ kind: 'message', id, authorId, authorName, body, visibility, mentions, attachments, createdAt }` or an activity line `{ kind: 'event', id, seq, type, payload, actorId, actorName, createdAt }`. **Customers get public items only** |
 | POST | `/tickets/:id/messages` | `{ body, visibility?: 'public'\|'internal', mentions?: [userId] }` | 201 `{ message, ticket }`. `403 FORBIDDEN` (customer sends `internal`), `400 INVALID_MENTION` (not active staff of the org), `409 TICKET_CLOSED` |
 | POST | `/tickets/:id/status` | `{ to }` | 200 ticket. `409 INVALID_STATUS_TRANSITION` with `details: { from, to, allowed }`; `403 FORBIDDEN` if a customer does anything but reopen a resolved ticket |
+| POST | `/tickets/:id/assign` | `{ assigneeId: userId \| null }` | 200 ticket. Agent and above. Agents may only take an unassigned ticket (`assigneeId` = themselves) or unassign their own; anything else `403 FORBIDDEN`. Managers and owners may assign anyone. `400 INVALID_ASSIGNEE` (not active staff of the org), `409 TICKET_CLOSED`. Same assignee = no-op, no event |
+| POST | `/tickets/:id/merge` | `{ targetId }` | 200 the source ticket, now `closed` with `mergedInto`. Agent and above. One transaction: every message moves to the target, tags are combined, the source closes **through the state machine** (so an `in_progress` source gets `409 INVALID_STATUS_TRANSITION`; move it to open or resolved first), its assignee's open count drops, and events are written on both (`ticket.merged` `{ into, intoNumber }` + `status.changed` on the source, `ticket.merged_in` `{ from, fromNumber, messages }` on the target; all public). `400 INVALID_MERGE` (itself), `409 TICKET_CLOSED` (closed target), `409 MERGE_REQUESTER_MISMATCH` (different requesters: one customer's messages would show in another's ticket; link instead) |
+| POST | `/tickets/:id/links` | `{ ticketId }` | 200 ticket. Agent and above. Adds each ticket to the other's `links`, no status change, one internal `ticket.linked` `{ ticketId, number }` event on each. Already linked = no-op. `400 INVALID_LINK` (itself) |
 
-Automatic moves on a **public** reply: customer on `waiting_on_customer` → `in_progress`, customer on `resolved` → `open`, staff on `open` → `in_progress`. Every change bumps `ticket.seq` and writes one event per change (`message.created`, `status.changed`) in the same transaction; a note's event is `internal`, status events are `public`.
+Automatic moves on a **public** reply: customer on `waiting_on_customer` → `in_progress`, customer on `resolved` → `open`, staff on `open` → `in_progress`. Every change bumps `ticket.seq` and writes one event per change (`message.created`, `status.changed`, `assignment.changed`) in the same transaction; a note's event is `internal`, status and assignment events are `public`. `assignment.changed` payload: `{ from, to, toName, auto? }` (`auto` = the mode, on auto-assign at create).
+
+`openTicketCount` on a membership = that person's assigned tickets in `open`, `in_progress` or `waiting_on_customer`. It moves in the same transaction as every assignment and status change (resolving lowers it, reopening raises it).
 
 ## Invites (public)
 | Method | Path | Body | Response |

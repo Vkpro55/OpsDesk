@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { config } from '../config/config.js';
 import { runAs } from '../middleware/requestContext.js';
@@ -276,7 +276,8 @@ it('portal data: counts and status filter are per customer; thread carries names
   const counts = (await request(app).get('/api/v1/tickets/counts').set(as(acme.bob)))
     .body as Record<string, number>;
   const all = (await list(acme.bob, { limit: 100 })).body.items as { status: string }[];
-  expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(all.length);
+  const statuses = ['open', 'in_progress', 'waiting_on_customer', 'resolved', 'closed'];
+  expect(statuses.reduce((sum, s) => sum + counts[s], 0)).toBe(all.length);
   expect(counts.resolved).toBe(all.filter((t) => t.status === 'resolved').length);
 
   const resolved = (await list(acme.bob, { status: 'resolved,closed' })).body.items as {
@@ -294,6 +295,257 @@ it('portal data: counts and status filter are per customer; thread carries names
 
   const me = await request(app).get('/api/v1/me').set(as(acme.bob));
   expect(me.body.org.categories).toEqual(['general', 'billing', 'technical']);
+});
+
+it('queue data: unassigned and mine counts, assignee filter, names and legal moves on each ticket', async () => {
+  const counts = (await request(app).get('/api/v1/tickets/counts').set(as(acme.agent)))
+    .body as Record<string, number>;
+  const open = counts.open + counts.in_progress + counts.waiting_on_customer;
+  expect(counts.unassigned).toBe(open);
+  expect(counts.mine).toBe(0);
+
+  const unassigned = (
+    await list(acme.agent, { status: 'open,in_progress,waiting_on_customer', assignee: 'none', limit: 100 })
+  ).body.items;
+  expect(unassigned.length).toBe(counts.unassigned);
+  expect((await list(acme.agent, { assignee: 'me' })).body.items).toEqual([]);
+  expect((await list(acme.agent, { assignee: 'someone' })).status).toBe(400);
+
+  const id = (await create(acme.ann)).body.id as string;
+  const staffView = (await get(acme.agent, id)).body;
+  expect(staffView).toMatchObject({
+    requesterName: 'ann',
+    assigneeName: null,
+    allowedMoves: ['in_progress', 'resolved', 'closed'],
+  });
+  expect((await get(acme.ann, id)).body.allowedMoves).toEqual([]);
+  await move(acme.agent, id, 'resolved');
+  expect((await get(acme.ann, id)).body.allowedMoves).toEqual(['open']);
+});
+
+const assign = (who: Who, id: string, assigneeId: string | null) =>
+  request(app).post(`/api/v1/tickets/${id}/assign`).set(as(who)).send({ assigneeId });
+const load = async (orgId: string, who: Who) =>
+  (await Membership.findOne({ orgId, userId: who.userId }))!.openTicketCount;
+
+it('assignment: agents take or drop their own, managers reassign, counts follow status', async () => {
+  const id = (await create(acme.ann)).body.id as string;
+  expect((await assign(acme.ann, id, acme.ann.userId)).status).toBe(403);
+  expect((await assign(acme.owner, id, acme.bob.userId)).body.error.code).toBe(
+    'INVALID_ASSIGNEE',
+  );
+  expect((await assign(acme.owner, id, globexOwner.userId)).body.error.code).toBe(
+    'INVALID_ASSIGNEE',
+  );
+  expect((await assign(globexOwner, id, globexOwner.userId)).status).toBe(404);
+
+  const taken = await assign(acme.agent, id, acme.agent.userId);
+  expect(taken.body).toMatchObject({ assigneeId: acme.agent.userId, assigneeName: 'agent' });
+  expect(await load(acmeId, acme.agent)).toBe(1);
+  expect((await assign(acme.agent, id, acme.owner.userId)).status).toBe(403);
+
+  await assign(acme.owner, id, acme.owner.userId);
+  expect([await load(acmeId, acme.agent), await load(acmeId, acme.owner)]).toEqual([0, 1]);
+  expect((await assign(acme.agent, id, acme.agent.userId)).status).toBe(403);
+  expect((await assign(acme.agent, id, null)).status).toBe(403);
+
+  const events = (await seqs(id)).length;
+  expect((await assign(acme.owner, id, acme.owner.userId)).status).toBe(200);
+  expect((await seqs(id)).length).toBe(events);
+
+  await move(acme.owner, id, 'resolved');
+  expect(await load(acmeId, acme.owner)).toBe(0);
+  await post(acme.ann, id, { body: 'Still broken' });
+  expect(await load(acmeId, acme.owner)).toBe(1);
+  await move(acme.owner, id, 'closed');
+  expect(await load(acmeId, acme.owner)).toBe(0);
+  expect((await assign(acme.owner, id, null)).body.error.code).toBe('TICKET_CLOSED');
+
+  const assignments = (await thread(acme.owner, id)).filter(
+    (i) => i.type === 'assignment.changed',
+  );
+  expect(assignments).toHaveLength(2);
+});
+
+it('auto-assign: least-loaded spreads 12 tickets 4/4/4, round-robin takes turns, removing an agent unassigns their open tickets', async () => {
+  const { orgId, who: owner } = await signup('Initech', 'owner@initech.com');
+  const agents: Who[] = [];
+  for (const name of ['a1', 'a2', 'a3'])
+    agents.push(await addMember(orgId, 'agent', `${name}@initech.com`));
+  const customer = await addMember(orgId, 'customer', 'cust@initech.com');
+  const loads = () => Promise.all(agents.map((a) => load(orgId, a)));
+  const setMode = (mode: string) =>
+    Organization.updateOne({ _id: orgId }, { 'settings.autoAssignMode': mode });
+
+  await setMode('least_loaded');
+  const created = [];
+  for (let i = 0; i < 12; i++) created.push((await create(customer)).body);
+  expect(await loads()).toEqual([4, 4, 4]);
+  expect(created[0]).toMatchObject({ seq: 2 });
+  const line = (await request(app).get(`/api/v1/tickets/${created[0].id}/messages`).set(as(owner)))
+    .body.items.find((i: { type?: string }) => i.type === 'assignment.changed');
+  expect(line.payload).toMatchObject({ from: null, auto: 'least_loaded' });
+
+  await setMode('round_robin');
+  const turns = [];
+  for (let i = 0; i < 3; i++) turns.push((await create(customer)).body.assigneeId);
+  expect(new Set(turns).size).toBe(3);
+  expect(await loads()).toEqual([5, 5, 5]);
+
+  const a1 = await Membership.findOne({ orgId, userId: agents[0]!.userId });
+  expect((await request(app).delete(`/api/v1/members/${a1!.id}`).set(as(owner))).status).toBe(204);
+  expect(await load(orgId, agents[0]!)).toBe(0);
+  const stillAssigned = await runAs({ orgId }, () =>
+    Ticket.countDocuments({ assigneeId: agents[0]!.userId }).exec(),
+  );
+  expect(stillAssigned).toBe(0);
+});
+
+it('edits: staff change priority, category and tags (normalized), one event each; no-ops, customers, status and Org B are refused', async () => {
+  const id = (await create(acme.ann)).body.id as string;
+  const edit = (who: Who, body: object) =>
+    request(app).patch(`/api/v1/tickets/${id}`).set(as(who)).send(body);
+
+  expect((await edit(acme.ann, { priority: 'urgent' })).status).toBe(403);
+  expect((await edit(globexOwner, { priority: 'low' })).status).toBe(404);
+  expect((await edit(acme.agent, { status: 'closed' })).status).toBe(400);
+  expect((await edit(acme.agent, {})).status).toBe(400);
+  expect((await edit(acme.agent, { category: 'gardening' })).body.error.code).toBe(
+    'INVALID_CATEGORY',
+  );
+
+  const before = (await seqs(id)).length;
+  const res = await edit(acme.agent, {
+    priority: 'urgent',
+    category: 'billing',
+    tags: ['Payments ', 'payments', 'vip'],
+  });
+  expect(res.body).toMatchObject({
+    priority: 'urgent',
+    category: 'billing',
+    tags: ['payments', 'vip'],
+  });
+  expect((await seqs(id)).slice(before).map(([, type]) => type)).toEqual([
+    'priority.changed',
+    'category.changed',
+    'tags.changed',
+  ]);
+
+  await edit(acme.agent, { priority: 'urgent', tags: ['vip', 'payments'] });
+  expect((await seqs(id)).length).toBe(before + 3);
+
+  expect((await edit(acme.agent, { tags: ['vip'] })).body.tags).toEqual(['vip']);
+  expect((await get(acme.agent, id)).body).toMatchObject({ priority: 'urgent', tags: ['vip'] });
+  expect((await thread(acme.ann, id)).some((i) => i.type === 'tags.changed')).toBe(false);
+});
+
+const merge = (who: Who, id: string, targetId: string) =>
+  request(app).post(`/api/v1/tickets/${id}/merge`).set(as(who)).send({ targetId });
+const link = (who: Who, id: string, ticketId: string) =>
+  request(app).post(`/api/v1/tickets/${id}/links`).set(as(who)).send({ ticketId });
+const bodies = async (who: Who, id: string) =>
+  (await thread(who, id)).filter((i) => i.kind === 'message').map((i) => i.body);
+
+it('merge: messages move, tags combine, source closes with events on both and frees its load; guards', async () => {
+  const source = (await create(acme.ann)).body.id as string;
+  const target = (await create(acme.ann)).body.id as string;
+  const bobs = (await create(acme.bob)).body.id as string;
+  await post(acme.ann, source, { body: 'Same problem again' });
+  await post(acme.agent, source, { body: 'Duplicate of the other one', visibility: 'internal' });
+  await request(app).patch(`/api/v1/tickets/${source}`).set(as(acme.agent)).send({ tags: ['dup', 'billing'] });
+  await request(app).patch(`/api/v1/tickets/${target}`).set(as(acme.agent)).send({ tags: ['billing'] });
+  await assign(acme.agent, source, acme.agent.userId);
+  const loadBefore = await load(acmeId, acme.agent);
+
+  expect((await merge(acme.ann, source, target)).status).toBe(403);
+  expect((await merge(globexOwner, source, target)).status).toBe(404);
+  expect((await merge(acme.agent, source, source)).body.error.code).toBe('INVALID_MERGE');
+  expect((await merge(acme.agent, source, bobs)).body.error.code).toBe(
+    'MERGE_REQUESTER_MISMATCH',
+  );
+
+  const res = await merge(acme.agent, source, target);
+  expect(res.body).toMatchObject({ status: 'closed', mergedInto: target });
+  expect(await load(acmeId, acme.agent)).toBe(loadBefore - 1);
+  expect(await bodies(acme.agent, target)).toEqual([
+    'Same problem again',
+    'Duplicate of the other one',
+  ]);
+  expect(await bodies(acme.agent, source)).toEqual([]);
+  expect(await bodies(acme.ann, target)).toEqual(['Same problem again']);
+  expect((await get(acme.agent, target)).body.tags).toEqual(['billing', 'dup']);
+  expect((await seqs(source)).slice(-2).map(([, type]) => type)).toEqual([
+    'ticket.merged',
+    'status.changed',
+  ]);
+  expect((await seqs(target)).at(-1)?.[1]).toBe('ticket.merged_in');
+  expect((await get(acme.ann, source)).body.related.mergedInto).toMatchObject({
+    id: target,
+    status: 'open',
+  });
+
+  expect((await merge(acme.agent, source, target)).status).toBe(409);
+  expect((await merge(acme.agent, target, source)).body.error.code).toBe('TICKET_CLOSED');
+});
+
+it('merge goes through the state machine: an in-progress source must be moved first', async () => {
+  const source = (await create(acme.ann)).body.id as string;
+  const target = (await create(acme.ann)).body.id as string;
+  await move(acme.agent, source, 'in_progress');
+  expect((await merge(acme.agent, source, target)).body.error.code).toBe(
+    'INVALID_STATUS_TRANSITION',
+  );
+});
+
+it('a merge that fails halfway leaves both tickets untouched', async () => {
+  const source = (await create(acme.ann)).body.id as string;
+  const target = (await create(acme.ann)).body.id as string;
+  await post(acme.ann, source, { body: 'Original message' });
+
+  // Let the target's events through, then fail on the source's: by then the
+  // messages have moved and the target has changed, so all of it must roll back.
+  const real = TicketEvent.insertMany.bind(TicketEvent);
+  const spy = vi
+    .spyOn(TicketEvent, 'insertMany')
+    .mockImplementationOnce(real as never)
+    .mockImplementationOnce((() => {
+      throw new Error('boom');
+    }) as never);
+  const res = await merge(acme.agent, source, target);
+  spy.mockRestore();
+
+  expect(res.status).toBe(500);
+  expect((await get(acme.agent, source)).body).toMatchObject({ status: 'open', mergedInto: null });
+  expect(await bodies(acme.agent, source)).toEqual(['Original message']);
+  expect(await bodies(acme.agent, target)).toEqual([]);
+  expect(await seqs(target)).toEqual([[1, 'ticket.created']]);
+});
+
+it('link: both list each other, no status change, idempotent; customers only see links they may open', async () => {
+  const a = (await create(acme.ann)).body.id as string;
+  const b = (await create(acme.bob)).body.id as string;
+  expect((await link(acme.ann, a, b)).status).toBe(403);
+  expect((await link(acme.agent, a, a)).body.error.code).toBe('INVALID_LINK');
+
+  expect((await link(acme.agent, a, b)).body).toMatchObject({ status: 'open', links: [b] });
+  expect((await get(acme.agent, b)).body.links).toEqual([a]);
+  await link(acme.agent, b, a);
+  expect((await seqs(a)).map(([, type]) => type)).toEqual(['ticket.created', 'ticket.linked']);
+
+  expect((await get(acme.agent, a)).body.related.links).toMatchObject([{ id: b }]);
+  expect((await get(acme.ann, a)).body.related.links).toEqual([]);
+  expect((await thread(acme.ann, a)).some((i) => i.type === 'ticket.linked')).toBe(false);
+});
+
+it('list ?requester= narrows staff lists; customers stay limited to their own', async () => {
+  const bobOnly = (await list(acme.agent, { requester: acme.bob.userId, limit: 100 })).body
+    .items as { requesterId: string }[];
+  expect(bobOnly.length).toBeGreaterThan(0);
+  expect(bobOnly.every((t) => t.requesterId === acme.bob.userId)).toBe(true);
+  const annTries = (await list(acme.ann, { requester: acme.bob.userId })).body.items as {
+    requesterId: string;
+  }[];
+  expect(annTries.every((t) => t.requesterId === acme.ann.userId)).toBe(true);
 });
 
 it('closed tickets take no more messages', async () => {

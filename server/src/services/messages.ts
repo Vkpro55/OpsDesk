@@ -8,6 +8,7 @@ import type { Viewer } from './ticketPolicy.js';
 import { canTransition, type TicketStatus } from './ticketStateMachine.js';
 import {
   findVisibleTicket,
+  namesFor,
   recordChanges,
   toTicketDTO,
   viewer,
@@ -55,7 +56,8 @@ const toEventDTO = (e: EventDoc) => ({
 export async function listForViewer(ticketId: string) {
   const me = viewer();
   await findVisibleTicket(ticketId, me);
-  const onlyPublic = me.role === 'customer' ? { visibility: 'public' } : {};
+  const onlyPublic =
+    me.role === 'customer' ? { visibility: 'public' as const } : {};
   const [messages, events] = await Promise.all([
     Message.find({ ticketId, ...onlyPublic }).sort({ createdAt: 1, _id: 1 }),
     TicketEvent.find({
@@ -157,6 +159,9 @@ export async function postMessage(ticketId: string, input: NewMessage) {
       changes,
       to ? { status: to } : {},
     );
-    return { message: dto, ticket: toTicketDTO(updated, me) };
+    return {
+      message: dto,
+      ticket: toTicketDTO(updated, me, await namesFor([updated])),
+    };
   });
 }
