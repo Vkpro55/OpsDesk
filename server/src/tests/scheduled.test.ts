@@ -151,9 +151,12 @@ it('schedulers are registered once, in UTC, however often the worker starts', as
   await registerSchedules();
   await registerSchedules();
   const schedulers = await queue('scheduled').getJobSchedulers();
-  expect(schedulers.map((s) => [s.key, s.pattern, s.tz, s.name]).sort()).toEqual(
-    SCHEDULES.map((s) => [s.id, s.pattern, 'UTC', s.name]).sort(),
+  expect(schedulers.map((s) => [s.key, s.pattern ?? null, s.every ?? null, s.name]).sort()).toEqual(
+    SCHEDULES.map((s) =>
+      'pattern' in s.repeat ? [s.id, s.repeat.pattern, null, s.name] : [s.id, null, s.repeat.everyMs, s.name],
+    ).sort(),
   );
+  expect(schedulers.filter((s) => s.pattern).every((s) => s.tz === 'UTC')).toBe(true);
   const autoclose = schedulers.find((s) => s.key === 'stale-ticket-autoclose')!;
   const next = new Date(autoclose.next!);
   expect([next.getUTCHours(), next.getUTCMinutes()]).toEqual([2, 0]);

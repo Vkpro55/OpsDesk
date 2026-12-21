@@ -24,6 +24,7 @@ Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`, `Notif
 ## `skipTenant` uses (audited)
 | Where | Why it's safe |
 |---|---|
+| `services/scheduled.ts` `checkSlaClocks` | The SLA breach check has no org and must find due clocks in every org with one indexed query. It reads only `_id` and `orgId`; each ticket is then changed by `markSla` inside `runAs({ orgId: ticket.orgId })`, so the write, its event and its notifications are scoped as usual |
 | `services/invites.ts` `findInvite` | Public invite routes have no org context. The lookup is by `tokenHash`, which is unique across all orgs and only known to whoever holds the link. Accept then runs inside `runAs({ orgId: invite.orgId })` |
 
 ## Running as an org without a request: `runAs`

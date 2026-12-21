@@ -20,6 +20,7 @@ import {
   applyAttachmentUpdate,
   fileProblem,
   type Ticket,
+  slaEventText,
 } from './tickets'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -355,4 +356,9 @@ it('an autoclose shows why, with no actor, to staff and customers', () => {
   expect(staffThread(ticket, [closed]).at(-1)).toMatchObject({ text: 'Closed automatically after 7 days without a reply' })
   const resolved = { ...closed, payload: { from: 'resolved', to: 'closed', auto: 'stale' } }
   expect(customerThread(ticket, [resolved], 'c').at(-1)).toMatchObject({ text: 'Closed automatically 3 days after it was resolved' })
+})
+
+it('names the SLA clock that moved', () => {
+  expect(slaEventText('sla.at_risk', { clock: 'resolution' })).toBe('Resolution SLA at risk: 80% of the target used')
+  expect(slaEventText('sla.breached', { clock: 'firstResponse' })).toBe('First response SLA breached')
 })

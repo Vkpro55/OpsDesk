@@ -396,6 +396,43 @@ export async function autoCloseTicket(id: string, from: TicketStatus, idleBefore
   });
 }
 
+export type SlaClockName = 'firstResponse' | 'resolution';
+
+// The breach check (7.3), in the ticket's org context: moves one clock to at_risk
+// or breached only if it is still in one of `from` and past `field` (state and
+// time are in the filter), so two workers or a retry can't do it twice. The
+// internal event carries it to the staff view, the bell and webhooks after
+// commit. Not lastActivityAt: the clock moving isn't activity (autoclose).
+export async function markSla(
+  id: string,
+  clock: SlaClockName,
+  to: 'at_risk' | 'breached',
+  now: Date,
+) {
+  const from = to === 'at_risk' ? ['on_track'] : ['on_track', 'at_risk'];
+  const field = to === 'at_risk' ? 'warnAt' : 'dueAt';
+  return withTransaction(async () => {
+    const updated = await Ticket.findOneAndUpdate(
+      { _id: id, [`sla.${clock}.state`]: { $in: from }, [`sla.${clock}.${field}`]: { $lte: now } },
+      { $set: { [`sla.${clock}.state`]: to }, $inc: { seq: 1 } },
+      { new: true },
+    );
+    if (!updated) return false;
+    const written = await TicketEvent.insertMany([
+      {
+        ticketId: updated._id,
+        seq: updated.seq,
+        type: `sla.${to}`,
+        payload: { clock },
+        visibility: 'internal',
+        actorId: null,
+      },
+    ]);
+    publishAfterCommit(updated, written);
+    return true;
+  });
+}
+
 // Agents may only take an unassigned ticket or let go of their own;
 // managers and owners may assign anyone (roles table).
 export async function assignTicket(id: string, assigneeId: string | null) {

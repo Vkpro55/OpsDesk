@@ -69,6 +69,7 @@ C→S = client to server, S→C = server to client. The shapes in the Payload co
 | `ticket.merged_in` | `{ from, fromNumber, messages }` (another ticket's messages moved in) | yes |
 | `tags.changed` | `{ added, removed }` | no |
 | `ticket.linked` | `{ ticketId, number }` | no |
+| `sla.at_risk`, `sla.breached` | `{ clock: 'firstResponse' \| 'resolution' }`. The breach check moved that SLA clock (80% used, or past due). No actor; sent by the worker through the Redis emitter, with the ticket's new `sla` | no |
 
 **Ticket view:** `{ id, number, subject, description, status, priority, category, tags, requesterId, requesterName, assigneeId, assigneeName, mergedInto, links, allowedMoves, seq, lastActivityAt, createdAt, updatedAt, sla }`. It is the same as `GET /tickets/:id` for that audience, without `related`; customers never get `sla`. After `ticket.merged`, `ticket.merged_in` or `ticket.linked`, refetch the ticket to get `related`.
 

@@ -33,12 +33,22 @@ export interface Pending {
 // - assigned: the new assignee (auto-assign has no actor to name)
 // - mentioned: everyone @mentioned in a message
 // - reply: the assignee, when the requester replies
+// - sla_warning: the assignee, or the managers (owner included) when unassigned
+// - sla_breached: the assignee and the managers
 export function notificationsFor(
   ticket: { requesterId: unknown; assigneeId?: unknown },
   events: TicketEventLike[],
+  managers: string[] = [],
 ): Pending[] {
   const out: Pending[] = [];
   for (const e of events) {
+    if (e.type === 'sla.at_risk' || e.type === 'sla.breached') {
+      const assignee = ticket.assigneeId ? [String(ticket.assigneeId)] : [];
+      const to = e.type === 'sla.at_risk' && assignee.length ? assignee : [...assignee, ...managers];
+      for (const userId of new Set(to))
+        out.push({ userId, type: e.type === 'sla.at_risk' ? 'sla_warning' : 'sla_breached', actorId: null });
+      continue;
+    }
     const actor = e.actorId ? String(e.actorId) : null;
     const p = e.payload as { to?: string | null; auto?: string; mentions?: string[] };
     const add = (userId: string, type: NotificationType, actorId = actor) => {
@@ -70,11 +80,22 @@ export const toNotificationDTO = (n: NotificationDoc) => ({
 // Saves the notifications, then pushes each to its user's sockets. Called
 // after commit, like every emit. A failure is logged: the ticket change stands.
 export function notifyTicketEvents(ticket: TicketDoc, events: EventDoc[]) {
-  const pending = notificationsFor(ticket, events);
-  if (!pending.length) return;
+  if (!events.some((e) => e.type.startsWith('sla.')) && !notificationsFor(ticket, events).length) return;
   track(
     (async () => {
       try {
+        // Membership has no tenant plugin (ADR-017): filter orgId by hand.
+        const managers = events.some((e) => e.type.startsWith('sla.'))
+          ? (
+              await Membership.find({
+                orgId: ticket.get('orgId'),
+                role: { $in: ['owner', 'manager'] },
+                status: 'active',
+              }).select('userId')
+            ).map((m) => String(m.userId))
+          : [];
+        const pending = notificationsFor(ticket, events, managers);
+        if (!pending.length) return;
         const actors = await User.find({
           _id: { $in: pending.map((p) => p.actorId).filter(Boolean) },
         }).select('name');

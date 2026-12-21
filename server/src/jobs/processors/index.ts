@@ -6,6 +6,7 @@ import { emailNotification } from '../../services/notifications.js';
 import { generateTicketCsv } from '../../services/reports.js';
 import {
   autoCloseStaleTickets,
+  checkSlaClocks,
   emailDigest,
   queueDailyDigests,
   removeOldReportFiles,
@@ -33,6 +34,7 @@ export const processors: Processors = {
   // Made by the schedulers in jobs/schedules.ts.
   scheduled: {
     autoclose: () => autoCloseStaleTickets(),
+    'sla-check': () => checkSlaClocks(),
     digest: () => queueDailyDigests(),
     'report-cleanup': () => removeOldReportFiles(),
   },

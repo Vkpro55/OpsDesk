@@ -282,6 +282,10 @@ export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string
 export const autoCloseText = (from: Status) =>
   from === 'resolved' ? 'Closed automatically 3 days after it was resolved' : 'Closed automatically after 7 days without a reply'
 
+// The breach check's internal events (server 7.3); they have no actor.
+export const slaEventText = (type: 'sla.at_risk' | 'sla.breached', payload: unknown) =>
+  `${(payload as { clock: string }).clock === 'firstResponse' ? 'First response' : 'Resolution'} SLA ${type === 'sla.at_risk' ? 'at risk: 80% of the target used' : 'breached'}`
+
 export type StaffRow =
   | {
       kind: 'message'
@@ -335,6 +339,8 @@ export function staffThread(ticket: Ticket, items: ThreadItem[]): StaffRow[] {
       })
     } else if (item.type === 'assignment.changed') {
       rows.push({ kind: 'activity', id: item.id, text: assignmentText(item.actorName, item.payload), at: item.createdAt })
+    } else if (item.type === 'sla.at_risk' || item.type === 'sla.breached') {
+      rows.push({ kind: 'activity', id: item.id, text: slaEventText(item.type, item.payload), at: item.createdAt })
     } else if (EVENT_LINES[item.type]) {
       rows.push({
         kind: 'activity',

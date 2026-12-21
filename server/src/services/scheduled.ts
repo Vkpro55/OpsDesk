@@ -11,7 +11,7 @@ import { User } from '../models/user.js';
 import { logger } from '../utils/logger.js';
 import { sendEmail } from './email.js';
 import type { TicketStatus } from './ticketStateMachine.js';
-import { autoCloseTicket } from './tickets.js';
+import { autoCloseTicket, markSla, type SlaClockName } from './tickets.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH = 500;
@@ -122,4 +122,31 @@ export async function removeOldReportFiles(now = Date.now()) {
     }
   }
   return { removed };
+}
+
+// Every minute (7.3): clocks past 100% become breached, then clocks past 80%
+// become at_risk (breach first, so a ticket that skipped a tick isn't warned and
+// breached in the same run). One query across every org (skipTenant: the job
+// has no org); each ticket is then changed inside its own org context.
+// warnAt <= dueAt, so the breach query can use the { state, warnAt } index too.
+// ponytail: BATCH tickets per clock per run; the rest are caught next minute.
+export async function checkSlaClocks(now = new Date()) {
+  const counts = { atRisk: 0, breached: 0 };
+  for (const to of ['breached', 'at_risk'] as const)
+    for (const clock of ['firstResponse', 'resolution'] as SlaClockName[]) {
+      const due = await Ticket.find({
+        [`sla.${clock}.state`]: { $in: to === 'breached' ? ['on_track', 'at_risk'] : ['on_track'] },
+        [`sla.${clock}.warnAt`]: { $lte: now },
+        ...(to === 'breached' && { [`sla.${clock}.dueAt`]: { $lte: now } }),
+      })
+        .setOptions({ skipTenant: true })
+        .select('_id orgId')
+        .limit(BATCH)
+        .lean<{ _id: Types.ObjectId; orgId: Types.ObjectId }[]>();
+      for (const t of due)
+        if (await runAs({ orgId: String(t.orgId) }, () => markSla(String(t._id), clock, to, now)))
+          counts[to === 'breached' ? 'breached' : 'atRisk']++;
+    }
+  if (counts.atRisk || counts.breached) logger.info(counts, 'sla clocks moved');
+  return counts;
 }
