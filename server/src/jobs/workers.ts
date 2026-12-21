@@ -1,9 +1,35 @@
-import { UnrecoverableError, Worker } from 'bullmq';
+import { hostname } from 'node:os';
+import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { asyncLocalStorage } from '../middleware/requestContext.js';
 import { logger } from '../utils/logger.js';
+import redis from '../utils/redis.js';
 import { onJobFailed } from './deadLetters.js';
 import type { Processors } from './processors/index.js';
-import { QUEUE_PREFIX, type QueueName, redisConnection } from './queues.js';
+import { HEARTBEAT_KEY, QUEUE_PREFIX, type QueueName, redisConnection, SCHEDULED_RUNS_KEY } from './queues.js';
+
+// The Jobs screen counts live keys: one per worker process, gone 30s after it dies.
+export function startHeartbeat() {
+  const key = `${HEARTBEAT_KEY}:${hostname()}:${process.pid}`;
+  const beat = () =>
+    redis.set(key, Date.now(), 'EX', 30).catch((err) => logger.warn({ err }, 'worker heartbeat failed'));
+  void beat();
+  const timer = setInterval(beat, 10_000);
+  return async () => {
+    clearInterval(timer);
+    await redis.del(key);
+  };
+}
+
+// Last run of each scheduled job, for the Jobs screen. Only the status and time:
+// the result counts span every org.
+export const recordScheduledRun = (job: Job, ok: boolean) =>
+  redis
+    .hset(
+      SCHEDULED_RUNS_KEY,
+      job.name,
+      JSON.stringify({ at: job.finishedOn ?? Date.now(), ok, ms: (job.finishedOn ?? Date.now()) - (job.processedOn ?? 0) }),
+    )
+    .catch((err) => logger.warn({ err, job: job.name }, 'could not record a scheduled run'));
 
 // One BullMQ worker per queue that has processors. Each job runs inside the
 // orgId and requestId it was created with: the tenant plugin scopes its queries
@@ -35,6 +61,10 @@ export function startWorkers(processors: Processors) {
     );
     worker.on('error', (err) => logger.error({ err, queue: name }, 'worker error'));
     worker.on('failed', (job, err) => onJobFailed(name, job, err));
+    if (name === 'scheduled') {
+      worker.on('completed', (job) => void recordScheduledRun(job, true));
+      worker.on('failed', (job) => job && void recordScheduledRun(job, false));
+    }
     return worker;
   });
 }

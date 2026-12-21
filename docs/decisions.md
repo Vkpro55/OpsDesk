@@ -115,3 +115,9 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Decision: daily at 02:00 UTC, a ticket `waiting_on_customer` with no activity for 7 days, or `resolved` with no activity for 3 days, moves to `closed` through the state machine (event with `auto: 'stale'`, no actor). "Activity" is `lastActivityAt`: any change, reply or note restarts the wait.
 - Alternatives: a separate `resolvedAt` (a note on a resolved ticket wouldn't delay the close); per-org local time (one scheduler per timezone).
 - Consequences: the customer's 3-day Reopen window is the same rule. Digest (weekdays 08:30) and report-file cleanup (03:00) also run in UTC.
+
+## ADR-023: The Jobs screen shows global counts and only the org's own jobs
+- Date: 2026-12-21 · Status: Accepted (ticket 6.7)
+- Decision: managers and owners see whole-system queue counts and worker/DB health. The Retrying, Dead-letter and Completed lists, and Retry now and Discard, cover only jobs whose `data.orgId` is their org. Scheduled jobs show the schedule, the next run and the last run's time and OK/failed, without result counts (those add up every org). Workers are counted by heartbeat keys (30 s expiry, written every 10 s). The page polls every 3 s.
+- Alternatives: everything global (one manager could retry or read another org's jobs and errors); everything per org (counting per org means reading every job on each poll); a platform-admin role (none exists yet).
+- Consequences: org rows come from the newest 500 jobs per queue and state, filtered in memory, so a busy system can hide older rows. Move to a per-org index if that happens.

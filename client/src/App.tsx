@@ -4,6 +4,7 @@ import { StaffLayout } from './components/StaffLayout'
 import { AcceptInvite } from './pages/AcceptInvite'
 import { CreateOrg } from './pages/CreateOrg'
 import { CustomerTicket } from './pages/CustomerTicket'
+import { Jobs } from './pages/Jobs'
 import { Members } from './pages/Members'
 import { MyTickets } from './pages/MyTickets'
 import { NewTicket } from './pages/NewTicket'
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/tickets/:id" element={<TicketDetail />} />
         <Route path="/members" element={<Members />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/jobs" element={<Jobs />} />
       </Route>
       <Route element={<PortalLayout />}>
         <Route path="/portal" element={<MyTickets />} />

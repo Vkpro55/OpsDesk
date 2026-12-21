@@ -28,6 +28,11 @@ export const redisConnection = { host: config.redisHost, port: config.redisPort 
 export const QUEUE_PREFIX =
   config.nodeEnv === 'test' ? `bull-test-${process.env.VITEST_POOL_ID ?? 0}` : 'bull';
 
+// Jobs screen keys, under the queue prefix so tests clean them up with the queues.
+// `<HEARTBEAT_KEY>:<host>:<pid>` per worker process; a hash of scheduled job name → last run.
+export const HEARTBEAT_KEY = `${QUEUE_PREFIX}:heartbeat`;
+export const SCHEDULED_RUNS_KEY = `${QUEUE_PREFIX}:scheduled-runs`;
+
 // 5 tries, waiting 2s, 4s, 8s, 16s between them. Completed jobs go after a day;
 // failed ones stay for the Jobs screen and the dead-letter flow.
 export const DEFAULT_JOB_OPTIONS: JobsOptions = {

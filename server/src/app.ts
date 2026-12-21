@@ -2,6 +2,7 @@ import express from 'express';
 import { config } from './config/config.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { requestContext } from './middleware/requestContext.js';
+import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { devRouter } from './routes/dev.js';
 import { healthRouter } from './routes/health.js';
@@ -26,6 +27,7 @@ app.use('/api/v1/invites', invitesRouter);
 app.use('/api/v1/org', orgRouter);
 app.use('/api/v1/tickets', ticketsRouter);
 app.use('/api/v1/reports', reportsRouter);
+app.use('/api/v1/admin', adminRouter);
 if (config.nodeEnv !== 'production') app.use('/api/v1/dev', devRouter);
 
 app.use(notFound);

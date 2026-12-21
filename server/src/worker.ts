@@ -4,7 +4,7 @@ import { useWorkerEmitter } from './jobs/emitter.js';
 import { processors } from './jobs/processors/index.js';
 import { closeQueues } from './jobs/queues.js';
 import { registerSchedules, SCHEDULES } from './jobs/schedules.js';
-import { startWorkers } from './jobs/workers.js';
+import { startHeartbeat, startWorkers } from './jobs/workers.js';
 import { connectDB } from './utils/db.js';
 import { logger } from './utils/logger.js';
 import redis from './utils/redis.js';
@@ -15,6 +15,7 @@ await connectDB();
 useWorkerEmitter();
 const workers = startWorkers(processors);
 await registerSchedules();
+const stopHeartbeat = startHeartbeat();
 logger.info({ queues: workers.map((w) => w.name), schedules: SCHEDULES.map((s) => s.id) }, 'worker started');
 
 let stopping = false;
@@ -28,6 +29,7 @@ async function stop(signal: NodeJS.Signals) {
   logger.info({ signal }, 'worker stopping, finishing active jobs');
   try {
     await Promise.all(workers.map((w) => w.close()));
+    await stopHeartbeat();
     await flushDeadLetters();
     await closeQueues();
     await mongoose.connection.close();

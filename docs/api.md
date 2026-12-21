@@ -7,7 +7,7 @@ Auth: `Authorization: Bearer <accessToken>`. "Session" responses return `{ user,
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/health/live` | public | Process is up |
-| GET | `/health/ready` | public | Mongo + Redis reachable |
+| GET | `/health/ready` | public | Mongo + Redis reachable: 200 `{ status: 'ok', workers }` (`workers` = live job worker processes; 0 still counts as ready), else 503 |
 
 ## Auth
 | Method | Path | Auth | Body | Response |
@@ -100,6 +100,15 @@ Sent when: a ticket is assigned to you by someone else (or auto-assigned), you'r
 | GET | `/reports/:id/download` | – | 200 `text/csv` download (`tickets-YYYY-MM-DD.csv`). `404 REPORT_NOT_FOUND` (not yours, another org, or older than 7 days), `409 REPORT_NOT_READY` |
 
 CSV columns: Number, Subject, Status, Priority, Category, Tags (space-separated), Requester, Assignee, Created, Updated, Last activity (ISO UTC), in ticket-number order. Every cell is quoted; a cell starting with `= + - @` gets a leading `'` so spreadsheets don't run it as a formula.
+
+## Admin: jobs (manager and above)
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/admin/jobs` | – | 200 `{ health: { mongo, redis, workers }, totals: { waiting, active, retrying, dead, completed }, queues: [{ name, waiting, active, retrying, dead, completed }], scheduled: [{ id, every, lastRun: { at, ok, ms } \| null, nextRun }], backoff: { attempts, delaysMs }, retrying: [{ id, queue, name, attemptsMade, attempts, error, nextTryAt }], deadLetter: [{ id, queue, name, attemptsMade, error, failedAt }], completed: [{ id, queue, name, attemptsMade, attempts, error, finishedAt }] }` |
+| POST | `/admin/jobs/:queue/:id/retry` | – | 204. A retrying job runs now; for `:queue` = `dead-letter`, `:id` is a `deadLetter[].id` and the job is requeued with a fresh retry budget |
+| DELETE | `/admin/jobs/:queue/:id` | – | 204. A retrying job is removed; a dead letter is marked discarded |
+
+Counts (`totals`, `queues`) cover every org: queues are shared. The `retrying`, `deadLetter` and `completed` rows, and the actions, are only your org's jobs (newest 500 per queue are checked; at most 100 rows each). Retrying = waiting for another try after a failure. Completed jobs are kept 24 h. Errors: `404 JOB_NOT_FOUND` (no such job, or another org's), `409 JOB_NOT_RETRYING` (it already ran, or isn't waiting for a retry), `409 DEAD_LETTER_RESOLVED`, `404 DEAD_LETTER_NOT_FOUND`.
 
 ## Webhooks
 When `webhookUrl` is set, every ticket event (the same events as the timeline, internal notes included) is POSTed to it after the change commits, one `webhook-delivery` job per event. The URL and secret are read when the job runs.

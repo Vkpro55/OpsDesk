@@ -32,5 +32,8 @@ Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`, `Notif
 ## Scheduled jobs (no org of their own)
 The scheduled jobs (autoclose, digest) carry no orgId. They read the list of orgs (`Organization` has no plugin) and do each org's work inside `runAs({ orgId })` (`forEachOrg` in `services/scheduled.ts`), so every ticket query is still scoped by the plugin. No `skipTenant` is needed. Each digest email job carries that org's orgId.
 
+## Jobs screen (queues are global)
+BullMQ queues are shared by every org: a job is not a tenant document, only its `data.orgId` says whose it is. `GET /admin/jobs` (`services/jobs.ts`) shows whole-system counts (numbers only, no ids or payloads) and scheduled-job status (time and OK/failed, not the per-org result counts). Every job row is filtered by `job.data.orgId === orgId` from the auth context, and retry or discard first loads the job and checks the same thing (another org's job is a 404). Dead letters come from `DeadLetter`, filtered by `orgId` by hand (it has no plugin). Scheduled jobs carry no orgId, so they never appear as rows. Heartbeat and last-run keys are system keys, not org data, so they have no orgId. See ADR-023.
+
 ## Tests
-Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`, `ticketModels.test.ts`, `tickets.test.ts`.
+Every tenant-scoped model and route gets a cross-org test (Org A user cannot read or change Org B data): `members.test.ts`, `invites.test.ts`, `ticketModels.test.ts`, `tickets.test.ts`, `adminJobs.test.ts`.
