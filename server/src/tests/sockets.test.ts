@@ -12,6 +12,7 @@ import { config } from '../config/config.js';
 import { getContext, runAs } from '../middleware/requestContext.js';
 import { Counter } from '../models/counter.js';
 import { Membership, type Role } from '../models/membership.js';
+import { Notification } from '../models/notification.js';
 import { Organization } from '../models/organization.js';
 import { Ticket } from '../models/ticket.js';
 import { TicketEvent } from '../models/ticketEvent.js';
@@ -82,8 +83,8 @@ const connect = (auth: Record<string, unknown> = {}) =>
 
 const join = (s: Client, payload: unknown) => s.emitWithAck('ticket:join', payload);
 
-// Presence, viewers and typing have their own tests; the rest ignore them.
-const ticketEvent = (event: string) => !/^(presence|viewers|typing):/.test(event);
+// Presence, viewers, typing and notifications have their own tests; the rest ignore them.
+const ticketEvent = (event: string) => !/^(presence|viewers|typing|notification):/.test(event);
 
 // Records every ticket event a socket receives, so a test can assert on silence.
 const inbox = (s: Client) => {
@@ -102,6 +103,7 @@ beforeAll(async () => {
     Ticket.init(),
     TicketEvent.init(),
     Counter.init(),
+    Notification.init(),
   ]);
 
   server = app.listen(0);
@@ -451,6 +453,63 @@ it('auto-assign prefers an online agent over a less loaded offline one', async (
   expect(res.body.assigneeId).not.toBe(offline.userId);
   expect(res.body.assigneeId).not.toBeNull();
   await Organization.updateOne({ _id: orgId }, { 'settings.autoAssignMode': 'off' });
+});
+
+it('notifications: assigning, @mentioning and a customer reply light up the right bell at once', async () => {
+  const neha = await addMember('agent', 'neha@acme.com');
+  const s = await connect({ token: neha.token });
+  const got: { type: string; actorName: string | null; ticketNumber: number }[] = [];
+  s.on('notification:created', ({ notification }) => got.push(notification));
+  const ticketId = await createTicket(acme.alice);
+  const say = (who: Who, body: object) =>
+    request(app).post(`/api/v1/tickets/${ticketId}/messages`).set(as(who)).send(body);
+
+  await request(app)
+    .post(`/api/v1/tickets/${ticketId}/assign`)
+    .set(as(owner))
+    .send({ assigneeId: neha.userId });
+  await say(owner, { body: '@neha can you check?', visibility: 'internal', mentions: [neha.userId] });
+  await say(acme.alice, { body: 'Any update?' });
+  // Your own actions never notify you.
+  await say(neha, { body: 'note to self', visibility: 'internal', mentions: [neha.userId] });
+  const mine = await createTicket(acme.alice);
+  await request(app).post(`/api/v1/tickets/${mine}/assign`).set(as(neha)).send({ assigneeId: neha.userId });
+  await sleep(300);
+
+  expect(got.map((n) => [n.type, n.actorName])).toEqual([
+    ['assigned', 'Owner'],
+    ['mentioned', 'Owner'],
+    ['reply', 'alice'],
+  ]);
+  const list = (who: Who) => request(app).get('/api/v1/notifications').set(as(who));
+  const before = await list(neha);
+  expect(before.body.unreadCount).toBe(3);
+  expect(before.body.items).toHaveLength(3);
+
+  const first = before.body.items[0].id;
+  // Another user, in this org or another, can't touch it.
+  for (const who of [owner, globexOwner])
+    expect(
+      (await request(app).post(`/api/v1/notifications/${first}/read`).set(as(who))).status,
+    ).toBe(404);
+  expect((await list(globexOwner)).body).toEqual({ items: [], unreadCount: 0 });
+
+  await request(app).post(`/api/v1/notifications/${first}/read`).set(as(neha)).expect(204);
+  expect((await list(neha)).body.unreadCount).toBe(2);
+  await request(app).post('/api/v1/notifications/read-all').set(as(neha)).expect(204);
+  const after = await list(neha);
+  expect(after.body.unreadCount).toBe(0);
+  expect(after.body.items.every((n: { readAt: string | null }) => n.readAt)).toBe(true);
+});
+
+it('staff list for @mentions: active staff of my org only, agents and up', async () => {
+  const res = await request(app).get('/api/v1/members/staff').set(as(acme.agent)).expect(200);
+  const names = res.body.staff.map((m: { name: string }) => m.name);
+  expect(names).toContain('neha');
+  expect(names).not.toContain('alice');
+  const globex = await request(app).get('/api/v1/members/staff').set(as(globexOwner));
+  expect(globex.body.staff.map((m: { userId: string }) => m.userId)).toEqual([globexOwner.userId]);
+  expect((await request(app).get('/api/v1/members/staff').set(as(acme.alice))).status).toBe(403);
 });
 
 it('a role change disconnects the member so they rejoin with the new role', async () => {

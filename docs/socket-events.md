@@ -47,6 +47,7 @@ Ticket events (the first four) are sent only after the database transaction comm
 | `queue:updated` | `org:<orgId>:staff` | `{ ticketId, seq, ticket }` (staff view) | once after every change to a ticket, including creation |
 | `typing:start` | `ticket:<id>` for `public`, `ticket:<id>:agents` for `internal`; never back to the sender | `{ ticketId, channel, userId, name }` | someone in the ticket sent `typing:start` |
 | `presence:updated` | `org:<orgId>:staff`, plus `ticket:<id>` of each open ticket assigned to that user (for the customers) | `{ userId, status: 'online' \| 'away' \| 'offline' }` | a user's combined status changes |
+| `notification:created` | `user:<userId>` (every tab of that user) | `{ notification }` (same shape as a `GET /notifications` item) | after commit, when a change notifies that user. Missed ones come from `GET /notifications` after a reconnect |
 | `viewers:updated` | `ticket:<id>:agents` | `{ ticketId, viewers: [{ userId, name }] }` | a staff socket joins or leaves the ticket (customers aren't listed) |
 
 ## Ordering

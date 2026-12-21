@@ -1,0 +1,121 @@
+import { Types } from 'mongoose';
+import { NOTIFICATION_TYPES, Notification } from '../models/notification.js';
+import { User } from '../models/user.js';
+import { track, io } from '../sockets/index.js';
+import { userRoom } from '../sockets/rooms.js';
+import { AppError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
+import type { EventDoc } from './messages.js';
+import { type TicketDoc, viewer } from './tickets.js';
+
+type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+type NotificationDoc = InstanceType<typeof Notification>;
+
+interface TicketEventLike {
+  type: string;
+  payload: unknown;
+  visibility: string;
+  actorId?: unknown;
+}
+
+export interface Pending {
+  userId: string;
+  type: NotificationType;
+  actorId: string | null;
+}
+
+// Who gets told about these ticket events. Nobody is notified of their own action.
+// - assigned: the new assignee (auto-assign has no actor to name)
+// - mentioned: everyone @mentioned in a message
+// - reply: the assignee, when the requester replies
+export function notificationsFor(
+  ticket: { requesterId: unknown; assigneeId?: unknown },
+  events: TicketEventLike[],
+): Pending[] {
+  const out: Pending[] = [];
+  for (const e of events) {
+    const actor = e.actorId ? String(e.actorId) : null;
+    const p = e.payload as { to?: string | null; auto?: string; mentions?: string[] };
+    const add = (userId: string, type: NotificationType, actorId = actor) => {
+      if (userId !== actor) out.push({ userId, type, actorId });
+    };
+    if (e.type === 'assignment.changed' && p.to) add(p.to, 'assigned', p.auto ? null : actor);
+    if (e.type !== 'message.created') continue;
+    for (const m of new Set(p.mentions ?? [])) add(m, 'mentioned');
+    const assignee = ticket.assigneeId ? String(ticket.assigneeId) : null;
+    if (e.visibility === 'public' && assignee && actor === String(ticket.requesterId))
+      add(assignee, 'reply');
+  }
+  return out;
+}
+
+export const toNotificationDTO = (n: NotificationDoc) => ({
+  id: n.id as string,
+  type: n.type,
+  ticketId: String(n.data!.ticketId),
+  ticketNumber: n.data!.ticketNumber,
+  subject: n.data!.subject,
+  actorName: n.data!.actorName ?? null,
+  readAt: n.readAt,
+  createdAt: n.createdAt,
+});
+
+// Saves the notifications, then pushes each to its user's sockets. Called
+// after commit, like every emit. A failure is logged: the ticket change stands.
+export function notifyTicketEvents(ticket: TicketDoc, events: EventDoc[]) {
+  const pending = notificationsFor(ticket, events);
+  if (!pending.length) return;
+  track(
+    (async () => {
+      try {
+        const actors = await User.find({
+          _id: { $in: pending.map((p) => p.actorId).filter(Boolean) },
+        }).select('name');
+        const nameOf = (id: string | null) =>
+          actors.find((u) => u.id === id)?.name ?? null;
+        const saved = await Notification.insertMany(
+          pending.map((p) => ({
+            userId: new Types.ObjectId(p.userId),
+            type: p.type,
+            data: {
+              ticketId: ticket._id,
+              ticketNumber: ticket.number,
+              subject: ticket.subject,
+              actorName: nameOf(p.actorId),
+            },
+          })),
+        );
+        for (const n of saved)
+          io?.to(userRoom(String(n.userId))).emit('notification:created', {
+            notification: toNotificationDTO(n),
+          });
+      } catch (err) {
+        logger.error({ err }, 'notify failed');
+      }
+    })(),
+  );
+}
+
+const LIST_LIMIT = 30;
+
+export async function listNotifications() {
+  const { userId } = viewer();
+  const [items, unreadCount] = await Promise.all([
+    Notification.find({ userId }).sort({ createdAt: -1 }).limit(LIST_LIMIT),
+    Notification.countDocuments({ userId, readAt: null }),
+  ]);
+  return { items: items.map(toNotificationDTO), unreadCount };
+}
+
+export async function markAllRead() {
+  const { userId } = viewer();
+  await Notification.updateMany({ userId, readAt: null }, { readAt: new Date() });
+}
+
+export async function markRead(id: string) {
+  const { userId } = viewer();
+  const n = await Notification.findOne({ _id: id, userId });
+  if (!n)
+    throw new AppError('NOTIFICATION_NOT_FOUND', 404, 'Notification not found.');
+  if (!n.readAt) await Notification.updateOne({ _id: id }, { readAt: new Date() });
+}

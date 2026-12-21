@@ -6,6 +6,7 @@ import { healthRouter } from './routes/health.js';
 import { meRouter } from './routes/me.js';
 import { invitesRouter } from './routes/invites.js';
 import { membersRouter } from './routes/members.js';
+import { notificationsRouter } from './routes/notifications.js';
 import { orgRouter } from './routes/org.js';
 import { ticketsRouter } from './routes/tickets.js';
 
@@ -17,6 +18,7 @@ app.use('/api/v1', healthRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1', meRouter);
 app.use('/api/v1/members', membersRouter);
+app.use('/api/v1/notifications', notificationsRouter);
 app.use('/api/v1/invites', invitesRouter);
 app.use('/api/v1/org', orgRouter);
 app.use('/api/v1/tickets', ticketsRouter);

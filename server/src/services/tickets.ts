@@ -11,9 +11,11 @@ import {
 import { TICKET_STATUSES, Ticket } from '../models/ticket.js';
 import { TicketEvent } from '../models/ticketEvent.js';
 import { User } from '../models/user.js';
+import type { EventDoc } from './messages.js';
 import { emitTicketEvents } from '../sockets/emit.js';
 import { onCommit, withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
+import { notifyTicketEvents } from './notifications.js';
 import { onlineUserIds } from './presence.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
@@ -221,7 +223,7 @@ export async function createTicket({ requesterId, ...input }: NewTicket) {
         actorId: new Types.ObjectId(me.userId),
       })),
     );
-    onCommit(() => void emitTicketEvents(ticket, written));
+    publishAfterCommit(ticket, written);
     return ticket;
   });
   return toTicketDTO(ticket, me, await namesFor([ticket]));
@@ -255,6 +257,13 @@ export async function getTicket(id: string) {
     },
   };
 }
+
+// Sockets and notifications only ever hear about committed changes.
+const publishAfterCommit = (ticket: TicketDoc, events: EventDoc[]) =>
+  onCommit(() => {
+    void emitTicketEvents(ticket, events);
+    notifyTicketEvents(ticket, events);
+  });
 
 export interface Change {
   type: string;
@@ -296,7 +305,7 @@ export async function recordChanges(
       actorId: new Types.ObjectId(me.userId),
     })),
   );
-  onCommit(() => void emitTicketEvents(updated!, written));
+  publishAfterCommit(updated!, written);
   return updated!;
 }
 

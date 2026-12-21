@@ -30,6 +30,8 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 | POST | `/members/invites` | `{ email, role }` (not `owner`) | 201 invite. `403 FORBIDDEN`, `409 INVITE_EXISTS`, `409 ALREADY_MEMBER` (active or suspended member of this org; removed members can be re-invited) |
 | POST | `/members/invites/:id/resend` | – | 200 invite. New link, new 7-day expiry, old link stops working. `404 INVITE_NOT_FOUND` |
 
+| GET | `/members/staff` | – | **Agent and above.** `{ staff: [{ userId, name }] }`: active owners, managers and agents, by name. For @mentions and the assignee picker |
+
 `:id` is the membership (or invite) id. Until M6 the invite link is written to the server log instead of emailed.
 
 ## Org settings (manager and above)
@@ -72,6 +74,17 @@ All of these return `404 TICKET_NOT_FOUND` when the caller can't see a ticket in
 Automatic moves on a **public** reply: customer on `waiting_on_customer` → `in_progress`, customer on `resolved` → `open`, staff on `open` → `in_progress`. Every change bumps `ticket.seq` and writes one event per change (`message.created`, `status.changed`, `assignment.changed`) in the same transaction; a note's event is `internal`, status and assignment events are `public`. `assignment.changed` payload: `{ from, to, toName, auto? }` (`auto` = the mode, on auto-assign at create).
 
 `openTicketCount` on a membership = that person's assigned tickets in `open`, `in_progress` or `waiting_on_customer`. It moves in the same transaction as every assignment and status change (resolving lowers it, reopening raises it).
+
+## Notifications (any member, own only)
+The user comes from the token; nobody can read or mark another user's notifications. Created after the ticket change commits, also sent live as `notification:created` (see socket-events.md). Deleted after 30 days (TTL).
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/notifications` | – | `{ items, unreadCount }`, newest 30. Item: `{ id, type, ticketId, ticketNumber, subject, actorName, readAt, createdAt }`; `type` is `assigned`, `mentioned`, `reply` (the requester replied on your ticket), `sla_warning`, `sla_breached` (M7). `actorName` is null for auto-assignment |
+| POST | `/notifications/read-all` | – | 204 |
+| POST | `/notifications/:id/read` | – | 204. `404 NOTIFICATION_NOT_FOUND` (not yours or gone) |
+
+Sent when: a ticket is assigned to you by someone else (or auto-assigned), you're in a message's `mentions`, or the requester replies publicly on a ticket assigned to you. Never for your own action.
 
 ## Invites (public)
 | Method | Path | Body | Response |

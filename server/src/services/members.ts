@@ -89,3 +89,18 @@ export async function removeMember(id: string) {
   });
   await disconnectUser(String(member.orgId), String(member.userId));
 }
+
+// Active staff for every agent: the composer's @mentions and the assignee list.
+export async function listStaff() {
+  const { orgId } = ctx();
+  const staff = await Membership.find({
+    orgId,
+    role: { $in: ['owner', 'manager', 'agent'] },
+    status: 'active',
+  }).populate<{ userId: { _id: Types.ObjectId; name: string } }>('userId', 'name');
+  return {
+    staff: staff
+      .map((m) => ({ userId: String(m.userId._id), name: m.userId.name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
