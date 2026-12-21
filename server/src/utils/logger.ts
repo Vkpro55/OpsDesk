@@ -3,6 +3,7 @@ import { getContext } from '../middleware/requestContext.js';
 import { config } from '../config/config.js';
 
 const isDev = config.nodeEnv === 'development';
+const isProd = config.nodeEnv === 'production';
 
 export const logger = pino({
   level: isDev ? 'debug' : 'info',
@@ -29,10 +30,14 @@ export const logger = pino({
             },
           }
         : { target: 'pino/file', options: { destination: 1 } },
-      {
-        target: 'pino/file',
-        options: { destination: './logs/app.log', mkdir: true },
-      },
+      ...(isProd
+        ? []
+        : [
+            {
+              target: 'pino/file',
+              options: { destination: './logs/app.log', mkdir: true },
+            },
+          ]),
     ],
   },
 });
