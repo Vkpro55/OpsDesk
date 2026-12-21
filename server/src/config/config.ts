@@ -25,5 +25,7 @@ export const config: Readonly<{
   // Attachments on local disk (ADR-021). The API and the worker must share it.
   uploadDir:
     process.env.UPLOAD_DIR ??
-    (process.env.NODE_ENV === 'test' ? join(tmpdir(), 'opsdesk-test-uploads') : 'uploads'),
+    (process.env.NODE_ENV === 'test'
+      ? join(tmpdir(), `opsdesk-test-uploads-${process.env.VITEST_POOL_ID ?? 0}`)
+      : 'uploads'),
 };

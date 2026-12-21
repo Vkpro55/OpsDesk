@@ -1,6 +1,12 @@
-import { useId, useRef } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { NOTIFICATION_DOT, notificationTitle } from '../features/notifications/notifications'
+import {
+  downloadReport,
+  NOTIFICATION_DOT,
+  notificationLine,
+  notificationTitle,
+  type AppNotification,
+} from '../features/notifications/notifications'
 import { useNotifications } from '../features/notifications/useNotifications'
 import { cn } from '../lib/cn'
 import { timeAgo } from '../lib/format'
@@ -49,13 +55,12 @@ export function NotificationBell() {
         <ul className="max-h-[70vh] overflow-y-auto">
           {items.map((n) => (
             <li key={n.id} className="border-b border-border">
-              <Link
-                to={`/tickets/${n.ticketId}`}
-                onClick={() => {
+              <Item
+                n={n}
+                onOpen={() => {
                   if (!n.readAt) read(n.id)
                   panel.current?.hidePopover()
                 }}
-                className={cn('flex gap-3 px-4 py-3 no-underline', n.readAt ? 'bg-canvas' : 'bg-surface')}
               >
                 <span
                   aria-hidden="true"
@@ -66,12 +71,10 @@ export function NotificationBell() {
                     {notificationTitle(n)}
                     {!n.readAt && <span className="sr-only"> (unread)</span>}
                   </span>
-                  <span className="text-xs text-fg-muted">
-                    #{n.ticketNumber} {n.subject}
-                  </span>
+                  <span className="text-xs text-fg-muted">{notificationLine(n)}</span>
                 </span>
                 <span className="text-xs whitespace-nowrap text-fg-subtle">{timeAgo(n.createdAt)}</span>
-              </Link>
+              </Item>
             </li>
           ))}
         </ul>
@@ -79,5 +82,28 @@ export function NotificationBell() {
         <p className="px-4 py-3 text-center text-xs text-fg-subtle">Notifications older than 30 days are cleared.</p>
       </section>
     </>
+  )
+}
+
+// A ticket notification opens the ticket; an export downloads its CSV.
+function Item({ n, onOpen, children }: { n: AppNotification; onOpen: () => void; children: ReactNode }) {
+  const className = cn('flex w-full gap-3 px-4 py-3 text-left no-underline', n.readAt ? 'bg-canvas' : 'bg-surface')
+  if (n.type === 'report_ready')
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onOpen()
+          downloadReport(n).catch(() => alert("Couldn't download the export. It may be older than 7 days."))
+        }}
+        className={className}
+      >
+        {children}
+      </button>
+    )
+  return (
+    <Link to={`/tickets/${n.ticketId}`} onClick={onOpen} className={className}>
+      {children}
+    </Link>
   )
 }

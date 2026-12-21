@@ -7,17 +7,21 @@ export const NOTIFICATION_TYPES = [
   'sla_warning',
   'sla_breached',
   'reply',
+  'report_ready',
 ] as const;
 
 const notificationSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     type: { type: String, enum: NOTIFICATION_TYPES, required: true },
+    // Ticket notifications fill the ticket fields; report_ready fills the report ones.
     data: {
-      ticketId: { type: Schema.Types.ObjectId, ref: 'Ticket', required: true },
-      ticketNumber: { type: Number, required: true },
-      subject: { type: String, required: true },
+      ticketId: { type: Schema.Types.ObjectId, ref: 'Ticket', default: null },
+      ticketNumber: { type: Number, default: null },
+      subject: { type: String, default: null },
       actorName: { type: String, default: null },
+      reportId: { type: Schema.Types.ObjectId, ref: 'Report', default: null },
+      rowCount: { type: Number, default: null },
     },
     readAt: { type: Date, default: null },
     // Set by the email processor, so a retried job doesn't email twice.

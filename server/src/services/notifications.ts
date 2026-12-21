@@ -1,10 +1,11 @@
 import { Types } from 'mongoose';
 import { config } from '../config/config.js';
+import { emitToRoom } from '../jobs/emitter.js';
 import { enqueue } from '../jobs/queues.js';
 import { Membership } from '../models/membership.js';
 import { NOTIFICATION_TYPES, Notification } from '../models/notification.js';
 import { User } from '../models/user.js';
-import { track, io } from '../sockets/index.js';
+import { track } from '../sockets/index.js';
 import { userRoom } from '../sockets/rooms.js';
 import { AppError } from '../utils/errors.js';
 import { sendEmail } from './email.js';
@@ -56,10 +57,12 @@ export function notificationsFor(
 export const toNotificationDTO = (n: NotificationDoc) => ({
   id: n.id as string,
   type: n.type,
-  ticketId: String(n.data!.ticketId),
-  ticketNumber: n.data!.ticketNumber,
-  subject: n.data!.subject,
+  ticketId: n.data!.ticketId ? String(n.data!.ticketId) : null,
+  ticketNumber: n.data!.ticketNumber ?? null,
+  subject: n.data!.subject ?? null,
   actorName: n.data!.actorName ?? null,
+  reportId: n.data!.reportId ? String(n.data!.reportId) : null,
+  rowCount: n.data!.rowCount ?? null,
   readAt: n.readAt,
   createdAt: n.createdAt,
 });
@@ -90,9 +93,7 @@ export function notifyTicketEvents(ticket: TicketDoc, events: EventDoc[]) {
           })),
         );
         for (const n of saved) {
-          io?.to(userRoom(String(n.userId))).emit('notification:created', {
-            notification: toNotificationDTO(n),
-          });
+          emitToRoom(userRoom(String(n.userId)), 'notification:created', { notification: toNotificationDTO(n) });
           await enqueue('email-notifications', 'notification', { notificationId: n.id as string }, {
             jobId: `notification-email_${n.id}`,
           });
@@ -105,7 +106,7 @@ export function notifyTicketEvents(ticket: TicketDoc, events: EventDoc[]) {
 }
 
 // The same wording as the bell (client notificationTitle).
-export function notificationTitle(n: { type: string; data?: { ticketNumber: number; actorName?: string | null } | null }) {
+export function notificationTitle(n: { type: string; data?: { ticketNumber?: number | null; actorName?: string | null } | null }) {
   const number = n.data!.ticketNumber;
   const who = n.data!.actorName ?? 'Someone';
   switch (n.type) {
@@ -117,6 +118,8 @@ export function notificationTitle(n: { type: string; data?: { ticketNumber: numb
       return `${who} replied on #${number}`;
     case 'sla_warning':
       return `SLA at risk on #${number}`;
+    case 'report_ready':
+      return 'Your ticket export is ready';
     default:
       return `SLA breached on #${number}`;
   }

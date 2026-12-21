@@ -87,11 +87,19 @@ The user comes from the token; nobody can read or mark another user's notificati
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/notifications` | – | `{ items, unreadCount }`, newest 30. Item: `{ id, type, ticketId, ticketNumber, subject, actorName, readAt, createdAt }`; `type` is `assigned`, `mentioned`, `reply` (the requester replied on your ticket), `sla_warning`, `sla_breached` (M7). `actorName` is null for auto-assignment |
+| GET | `/notifications` | – | `{ items, unreadCount }`, newest 30. Item: `{ id, type, ticketId, ticketNumber, subject, actorName, reportId, rowCount, readAt, createdAt }`; `type` is `assigned`, `mentioned`, `reply` (the requester replied on your ticket), `sla_warning`, `sla_breached` (M7), or `report_ready` (your export is done: `reportId` and `rowCount` set, the ticket fields null; ticket types have `reportId`/`rowCount` null). `actorName` is null for auto-assignment |
 | POST | `/notifications/read-all` | – | 204 |
 | POST | `/notifications/:id/read` | – | 204. `404 NOTIFICATION_NOT_FOUND` (not yours or gone) |
 
 Sent when: a ticket is assigned to you by someone else (or auto-assigned), you're in a message's `mentions`, or the requester replies publicly on a ticket assigned to you. Never for your own action. Each notification is also emailed once, through the `email-notifications` queue, if you are still an active member when the job runs.
+
+## Reports (agent and above)
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/reports/tickets` | `{ status?: [status], assignee?: 'me'\|'none', requester?: userId }` (the ticket list's filters) | 202 `{ id, status: 'pending' }` at once. A `report-generation` job writes the CSV, then sends you a `report_ready` notification |
+| GET | `/reports/:id/download` | – | 200 `text/csv` download (`tickets-YYYY-MM-DD.csv`). `404 REPORT_NOT_FOUND` (not yours, another org, or older than 7 days), `409 REPORT_NOT_READY` |
+
+CSV columns: Number, Subject, Status, Priority, Category, Tags (space-separated), Requester, Assignee, Created, Updated, Last activity (ISO UTC), in ticket-number order. Every cell is quoted; a cell starting with `= + - @` gets a leading `'` so spreadsheets don't run it as a formula.
 
 ## Webhooks
 When `webhookUrl` is set, every ticket event (the same events as the timeline, internal notes included) is POSTed to it after the change commits, one `webhook-delivery` job per event. The URL and secret are read when the job runs.

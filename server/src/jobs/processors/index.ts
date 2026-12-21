@@ -3,6 +3,7 @@ import type { Job } from 'bullmq';
 import { checkAttachment } from '../../services/attachments.js';
 import { emailInvite } from '../../services/invites.js';
 import { emailNotification } from '../../services/notifications.js';
+import { generateTicketCsv } from '../../services/reports.js';
 import { deliverWebhook } from '../../services/webhooks.js';
 import { logger } from '../../utils/logger.js';
 import type { JobContext, QueueName } from '../queues.js';
@@ -34,5 +35,8 @@ export const processors: Processors = {
   // The job id (webhook_<eventId>) is the delivery id: the same on every retry,
   // so a receiver can drop repeats.
   'webhook-delivery': { 'ticket-event': (job) => deliverWebhook(job.data.eventId as string, job.id!) },
-  'report-generation': { 'dev.sleep': devSleep },
+  'report-generation': {
+    'dev.sleep': devSleep,
+    'tickets-csv': (job) => generateTicketCsv(job.data.reportId as string),
+  },
 };

@@ -1,4 +1,5 @@
-import { getBlob, postForm } from '../../lib/api'
+import { post, postForm } from '../../lib/api'
+import { download } from '../../lib/download'
 import { toFormErrors, type FormErrors } from '../../lib/formErrors'
 import { capitalize } from '../../lib/format'
 
@@ -392,14 +393,12 @@ const multipart = (fields: Record<string, string | string[]>, files: File[]) => 
   return body
 }
 
-// Fetched with the access token (a plain link wouldn't send it), then saved.
-export async function downloadAttachment(ticketId: string, attachment: Attachment) {
-  const blob = await getBlob(`/tickets/${ticketId}/attachments/${attachment.id}`)
-  const url = URL.createObjectURL(blob)
-  const link = Object.assign(document.createElement('a'), { href: url, download: attachment.name })
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+export const downloadAttachment = (ticketId: string, attachment: Attachment) =>
+  download(`/tickets/${ticketId}/attachments/${attachment.id}`, attachment.name)
+
+// CSV of a queue tab, made by a job; a report_ready notification brings the link.
+export const requestExport = ({ status, assignee }: TicketQuery) =>
+  post<{ id: string; status: 'pending' }>('/reports/tickets', { status, ...(assignee && { assignee }) })
 
 export interface NewTicketState extends FormErrors {
   values: Record<string, string>

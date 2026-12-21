@@ -1,12 +1,18 @@
-export type NotificationType = 'assigned' | 'mentioned' | 'sla_warning' | 'sla_breached' | 'reply'
+import { download } from '../../lib/download'
+
+export type NotificationType = 'assigned' | 'mentioned' | 'sla_warning' | 'sla_breached' | 'reply' | 'report_ready'
 
 export interface AppNotification {
   id: string
   type: NotificationType
-  ticketId: string
-  ticketNumber: number
-  subject: string
+  // Ticket notifications. Null on report_ready.
+  ticketId: string | null
+  ticketNumber: number | null
+  subject: string | null
   actorName: string | null
+  // report_ready only.
+  reportId: string | null
+  rowCount: number | null
   readAt: string | null
   createdAt: string
 }
@@ -22,6 +28,7 @@ export const NOTIFICATION_DOT: Record<NotificationType, string> = {
   assigned: 'bg-primary',
   mentioned: 'bg-progress-fg',
   reply: 'bg-info-dot',
+  report_ready: 'bg-ok-fg',
 }
 
 export function notificationTitle(n: AppNotification) {
@@ -37,8 +44,19 @@ export function notificationTitle(n: AppNotification) {
       return `SLA at risk on #${n.ticketNumber}`
     case 'sla_breached':
       return `SLA breached on #${n.ticketNumber}`
+    case 'report_ready':
+      return 'Your ticket export is ready'
   }
 }
+
+// The second line: the ticket, or what the export holds.
+export const notificationLine = (n: AppNotification) =>
+  n.type === 'report_ready'
+    ? `${n.rowCount} ${n.rowCount === 1 ? 'ticket' : 'tickets'} · CSV · click to download`
+    : `#${n.ticketNumber} ${n.subject}`
+
+export const downloadReport = (n: AppNotification) =>
+  download(`/reports/${n.reportId}/download`, `tickets-${n.createdAt.slice(0, 10)}.csv`)
 
 // The panel shows the newest 30, like GET /notifications. A live event that the
 // list already has (refetched after a reconnect) is not counted twice.

@@ -10,6 +10,7 @@ import { invitesRouter } from './routes/invites.js';
 import { membersRouter } from './routes/members.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { orgRouter } from './routes/org.js';
+import { reportsRouter } from './routes/reports.js';
 import { ticketsRouter } from './routes/tickets.js';
 
 const app = express();
@@ -24,6 +25,7 @@ app.use('/api/v1/notifications', notificationsRouter);
 app.use('/api/v1/invites', invitesRouter);
 app.use('/api/v1/org', orgRouter);
 app.use('/api/v1/tickets', ticketsRouter);
+app.use('/api/v1/reports', reportsRouter);
 if (config.nodeEnv !== 'production') app.use('/api/v1/dev', devRouter);
 
 app.use(notFound);

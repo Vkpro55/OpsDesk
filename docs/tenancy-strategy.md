@@ -12,7 +12,7 @@ How OpsDesk keeps one org's data away from another (ADR-002).
 - **Create / save / insertMany:** fills in `orgId`, or throws `TENANT_MISMATCH` if the document carries another org's id. Runs on `validate` and `save`, so it fires before the required-field check and also when validation is skipped.
 - **No org in context:** throws `TENANT_CONTEXT_MISSING`. Forgetting the context fails loudly; it never returns everything.
 
-Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`, `Notification`.
+Models using it: `Invite`, `Ticket`, `Message`, `TicketEvent`, `Counter`, `Notification`, `Report`.
 
 ## Models without the plugin
 | Model | Why | How it stays safe |

@@ -7,7 +7,7 @@ import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
 import { Tabs } from '../components/ui/Tabs'
 import { priorityLabel, STAFF_TABS, type Priority, type StaffTab, type StatusCounts } from '../features/tickets/tickets'
-import { useStaffTickets } from '../features/tickets/useTickets'
+import { useStaffTickets, useTicketExport } from '../features/tickets/useTickets'
 import { capitalize, timeAgo } from '../lib/format'
 import { cn } from '../lib/cn'
 
@@ -34,10 +34,30 @@ const td = 'border-b border-border p-3'
 export function Tickets() {
   const [tab, setTab] = useState<StaffTab>('all_open')
   const { counts, page, pageNumber, next, previous } = useStaffTickets(tab)
+  const [exporting, startExport] = useTicketExport()
 
   return (
     <>
-      <PageHeader title="Tickets" actions={<LiveBadge />} />
+      <PageHeader
+        title="Tickets"
+        actions={
+          <>
+            <LiveBadge />
+            <Button
+              variant="secondary"
+              disabled={exporting === 'sending'}
+              onClick={() => startExport(STAFF_TABS[tab].query)}
+              className="max-sm:hidden"
+            >
+              {exporting === 'sending' ? 'Starting export…' : 'Export CSV'}
+            </Button>
+          </>
+        }
+      />
+      <p role="status" className="-mt-4 text-sm text-fg-muted empty:hidden">
+        {exporting === 'started' && `Exporting ${STAFF_TABS[tab].label.toLowerCase()} tickets. The bell will tell you when the CSV is ready.`}
+        {exporting === 'failed' && "Couldn't start the export. Please try again."}
+      </p>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {STRIP.map(({ label, value, tone }) => (

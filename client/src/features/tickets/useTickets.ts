@@ -18,6 +18,7 @@ import {
   emptyNewTicket,
   emptyReply,
   PORTAL_TABS,
+  requestExport,
   sendReply,
   STAFF_TABS,
   ticketsUrl,
@@ -32,6 +33,7 @@ import {
   type Ticket,
   type TicketEdit,
   type TicketPage,
+  type TicketQuery,
 } from './tickets'
 
 const fetchPage = (tab: PortalTab, cursor?: string) =>
@@ -138,6 +140,19 @@ export function useMyTickets(tab: PortalTab) {
   }
 
   return { counts, page: current, loadingMore, loadMore }
+}
+
+// Export CSV on the queue: the job runs in the background; the bell brings the file.
+export function useTicketExport() {
+  const [state, setState] = useState<'idle' | 'sending' | 'started' | 'failed'>('idle')
+  const start = (query: TicketQuery) => {
+    setState('sending')
+    requestExport(query).then(
+      () => setState('started'),
+      () => setState('failed'),
+    )
+  }
+  return [state, start] as const
 }
 
 export function useNewTicket() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findMentions } from '../tickets/tickets'
-import { addNotification, markRead, notificationTitle, type AppNotification } from './notifications'
+import { addNotification, markRead, notificationLine, notificationTitle, type AppNotification } from './notifications'
 
 const n = (id: string, over: Partial<AppNotification> = {}): AppNotification => ({
   id,
@@ -9,6 +9,8 @@ const n = (id: string, over: Partial<AppNotification> = {}): AppNotification => 
   ticketNumber: 4827,
   subject: "Can't invite a teammate",
   actorName: 'Rahul Kumar',
+  reportId: null,
+  rowCount: null,
   readAt: null,
   createdAt: '2026-12-21T09:00:00Z',
   ...over,
@@ -19,6 +21,13 @@ describe('notifications', () => {
     expect(notificationTitle(n('1'))).toBe('Rahul Kumar assigned you #4827')
     expect(notificationTitle(n('1', { actorName: null }))).toBe('You were assigned #4827')
     expect(notificationTitle(n('1', { type: 'mentioned' }))).toBe('Rahul Kumar mentioned you in a note')
+  })
+
+  it('an export notification says how many tickets it holds', () => {
+    const report = n('1', { type: 'report_ready', ticketId: null, ticketNumber: null, subject: null, actorName: null, reportId: 'r1', rowCount: 1204 })
+    expect([notificationTitle(report), notificationLine(report)]).toEqual(['Your ticket export is ready', '1204 tickets · CSV · click to download'])
+    expect(notificationLine({ ...report, rowCount: 1 })).toBe('1 ticket · CSV · click to download')
+    expect(notificationLine(n('2'))).toBe("#4827 Can't invite a teammate")
   })
 
   it('a live notification goes on top and counts once, even if a refetch already has it', () => {
