@@ -16,7 +16,9 @@ export const logger = pino({
     '*.token',
   ],
 
-  mixin: () => getContext() ?? {},
+  // A copy: pino merges each call's fields into the mixin object, which would
+  // otherwise write them (an orgId too) into the live request context.
+  mixin: () => ({ ...getContext() }),
 
   transport: {
     targets: [
