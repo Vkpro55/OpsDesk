@@ -17,7 +17,7 @@ import {
 
 type Visibility = (typeof VISIBILITIES)[number];
 type MessageDoc = InstanceType<typeof Message>;
-type EventDoc = InstanceType<typeof TicketEvent>;
+export type EventDoc = InstanceType<typeof TicketEvent>;
 
 export interface NewMessage {
   body: string;
@@ -42,7 +42,7 @@ const toMessageDTO = (m: MessageDoc) => ({
   createdAt: m.createdAt,
 });
 
-const toEventDTO = (e: EventDoc) => ({
+export const toEventDTO = (e: EventDoc) => ({
   id: e.id as string,
   seq: e.seq,
   type: e.type,

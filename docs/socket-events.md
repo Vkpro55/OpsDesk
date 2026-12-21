@@ -34,4 +34,15 @@ All take an acknowledgement callback. It gets `{ ok: true }` or `{ error: { code
 
 ## Server → client
 
-None yet.
+Sent only after the database transaction commits; a change that rolls back sends nothing. One event per ticket event, carrying that event's `seq` (see "Ordering" below). `item` has the same shape as one entry of `GET /tickets/:id/messages`; `ticket` is the same DTO as `GET /tickets/:id` for that audience (customers never get `sla`).
+
+| Event | Room | Payload | When |
+|---|---|---|---|
+| `message:created` | `ticket:<id>` | `{ ticketId, seq, item }` (`item.kind: 'message'`, with `authorName`) | public reply |
+| `note:created` | `ticket:<id>:agents` | `{ ticketId, seq, item }` (`item.visibility: 'internal'`) | internal note |
+| `ticket:updated` | staff view to `ticket:<id>:agents`; customer view to the rest of `ticket:<id>` | `{ ticketId, seq, item, ticket }` (`item.kind: 'event'`, with `actorName`) | any other ticket event: status, assignment, priority, category, merge, and (staff only) tags and links |
+| `queue:updated` | `org:<orgId>:staff` | `{ ticketId, seq, ticket }` (staff view) | once after every change to a ticket, including creation |
+
+## Ordering
+
+`seq` increases by one per ticket event. A client applies a live event only when `seq === lastSeq + 1`; a lower `seq` is a duplicate. Customers skip internal events, so their live `seq` can jump: treat a gap as "missed something" and rejoin with `lastSeq` (catch-up arrives in step 5.5).

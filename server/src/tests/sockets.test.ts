@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { io as connectClient, type Socket as Client } from 'socket.io-client';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { config } from '../config/config.js';
 import { getContext } from '../middleware/requestContext.js';
@@ -194,6 +194,90 @@ it('ticket:leave stops the ticket’s events', async () => {
   io!.to(agentsRoom(ticketId)).emit('note:created', { ticketId });
   await sleep(100);
   expect(got).toEqual([]);
+});
+
+const record = (s: Client) => {
+  const got: [string, Record<string, unknown>][] = [];
+  s.onAny((event: string, payload: Record<string, unknown>) => got.push([event, payload]));
+  return got;
+};
+
+const inRoom = async (ticketId: string) => {
+  const staff = await connect({ token: owner.token });
+  const customer = await connect({ token: acme.alice.token });
+  await join(staff, { ticketId });
+  await join(customer, { ticketId });
+  return { staff: record(staff), customer: record(customer) };
+};
+
+it('a status change via the API sends exactly one ticket:updated with the new seq, per audience', async () => {
+  const ticketId = await createTicket(acme.alice);
+  const { staff, customer } = await inRoom(ticketId);
+
+  const res = await request(app)
+    .post(`/api/v1/tickets/${ticketId}/status`)
+    .set(as(owner))
+    .send({ to: 'in_progress' });
+  expect(res.status).toBe(200);
+  await sleep(200);
+
+  const updates = (got: typeof staff) => got.filter(([e]) => e === 'ticket:updated');
+  for (const got of [staff, customer]) {
+    expect(updates(got)).toHaveLength(1);
+    expect(updates(got)[0]![1]).toMatchObject({
+      ticketId,
+      seq: res.body.seq,
+      item: { kind: 'event', type: 'status.changed', payload: { to: 'in_progress' } },
+      ticket: { status: 'in_progress', seq: res.body.seq },
+    });
+  }
+  expect(updates(staff)[0]![1].ticket).toHaveProperty('sla');
+  expect(updates(customer)[0]![1].ticket).not.toHaveProperty('sla');
+  expect(staff.map(([e]) => e)).toContain('queue:updated');
+  expect(customer.map(([e]) => e)).toEqual(['ticket:updated']);
+});
+
+it('an internal note via the API reaches staff only; a public reply reaches both', async () => {
+  const ticketId = await createTicket(acme.alice);
+  const { staff, customer } = await inRoom(ticketId);
+  const post = (body: object) =>
+    request(app).post(`/api/v1/tickets/${ticketId}/messages`).set(as(owner)).send(body);
+
+  expect((await post({ body: 'Refund approved?', visibility: 'internal' })).status).toBe(201);
+  await sleep(200);
+  expect(staff.map(([e]) => e)).toEqual(['note:created', 'queue:updated']);
+  expect(staff[0]![1]).toMatchObject({
+    item: { kind: 'message', body: 'Refund approved?', visibility: 'internal', authorName: 'Owner' },
+  });
+  expect(customer).toEqual([]);
+
+  expect((await post({ body: 'We are on it.' })).status).toBe(201);
+  await sleep(200);
+  expect(customer.map(([e]) => e)).toEqual(['message:created', 'ticket:updated']);
+  expect(customer.map(([, p]) => p.seq)).toEqual([3, 4]);
+});
+
+it('a change that rolls back sends nothing', async () => {
+  const a = await createTicket(acme.alice);
+  const b = await createTicket(acme.alice);
+  const one = await inRoom(a);
+  const two = await inRoom(b);
+  const real = TicketEvent.insertMany.bind(TicketEvent);
+  const spy = vi
+    .spyOn(TicketEvent, 'insertMany')
+    .mockImplementationOnce(real as never)
+    .mockImplementationOnce((() => {
+      throw new Error('boom');
+    }) as never);
+
+  const res = await request(app)
+    .post(`/api/v1/tickets/${a}/merge`)
+    .set(as(owner))
+    .send({ targetId: b });
+  spy.mockRestore();
+  expect(res.status).toBe(500);
+  await sleep(200);
+  for (const got of [one.staff, one.customer, two.staff, two.customer]) expect(got).toEqual([]);
 });
 
 it('a role change disconnects the member so they rejoin with the new role', async () => {

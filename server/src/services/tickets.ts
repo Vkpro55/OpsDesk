@@ -11,7 +11,8 @@ import {
 import { TICKET_STATUSES, Ticket } from '../models/ticket.js';
 import { TicketEvent } from '../models/ticketEvent.js';
 import { User } from '../models/user.js';
-import { withTransaction } from '../utils/db.js';
+import { emitTicketEvents } from '../sockets/emit.js';
+import { onCommit, withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
@@ -39,9 +40,11 @@ export const viewer = (): Viewer & { orgId: string } => {
   return { orgId: orgId!, userId: userId!, role: role! };
 };
 
-// userId -> name for every requester and assignee, in one query.
-export async function namesFor(tickets: TicketDoc[]) {
-  const ids = tickets.flatMap((t) => [t.requesterId, t.assigneeId]).filter(Boolean);
+// userId -> name for every requester and assignee (plus `more`), in one query.
+export async function namesFor(tickets: TicketDoc[], more: unknown[] = []) {
+  const ids = [...tickets.flatMap((t) => [t.requesterId, t.assigneeId]), ...more].filter(
+    Boolean,
+  );
   const users = await User.find({ _id: { $in: ids } }).select('name');
   return new Map(users.map((u) => [u.id as string, u.name]));
 }
@@ -199,9 +202,14 @@ export async function createTicket({ requesterId, ...input }: NewTicket) {
       events.push({ seq: 2, ...assignmentChange(null, assigneeId, name, mode) });
       await shiftLoad(me.orgId, null, assigneeId);
     }
-    await TicketEvent.insertMany(
-      events.map((e) => ({ ...e, ticketId: ticket._id, actorId: me.userId })),
+    const written = await TicketEvent.insertMany(
+      events.map((e) => ({
+        ...e,
+        ticketId: ticket._id,
+        actorId: new Types.ObjectId(me.userId),
+      })),
     );
+    onCommit(() => void emitTicketEvents(ticket, written));
     return ticket;
   });
   return toTicketDTO(ticket, me, await namesFor([ticket]));
@@ -245,7 +253,8 @@ export interface Change {
 // Call inside a transaction, with `ticket` read in it. One event per change,
 // numbered from the ticket's seq; a concurrent change to the same ticket
 // write-conflicts and retries. Every status and assignee change goes through
-// here, so this is also the one place that keeps openTicketCount right.
+// here, so this is also the one place that keeps openTicketCount right and
+// that sends the change to sockets (after commit).
 export async function recordChanges(
   ticket: TicketDoc,
   me: Viewer & { orgId: string },
@@ -267,14 +276,15 @@ export async function recordChanges(
   );
   await shiftLoad(me.orgId, loadOwner(ticket), loadOwner(updated!));
   const first = updated!.seq - changes.length + 1;
-  await TicketEvent.insertMany(
+  const written = await TicketEvent.insertMany(
     changes.map((c, i) => ({
       ...c,
       ticketId: ticket._id,
       seq: first + i,
-      actorId: me.userId,
+      actorId: new Types.ObjectId(me.userId),
     })),
   );
+  onCommit(() => void emitTicketEvents(updated!, written));
   return updated!;
 }
 
