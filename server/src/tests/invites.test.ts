@@ -4,10 +4,13 @@ import request from 'supertest';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { config } from '../config/config.js';
+import { closeQueues, queue } from '../jobs/queues.js';
+import { runAs } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
 import { Membership, type Role } from '../models/membership.js';
 import { Organization } from '../models/organization.js';
 import { User } from '../models/user.js';
+import { emailInvite } from '../services/invites.js';
 import { signAccessToken } from '../services/tokens.js';
 import { logger } from '../utils/logger.js';
 import redis from '../utils/redis.js';
@@ -49,6 +52,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await queue('email-notifications').obliterate({ force: true });
+  await closeQueues();
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   await redis.quit();
@@ -121,12 +126,17 @@ it('expiresAt has a TTL index that deletes at expiry', async () => {
   );
 });
 
+// Runs the queued invite email the way the worker would and reads the link from it.
 const inviteAndGetToken = async (email: string) => {
-  const spy = vi.spyOn(logger, 'info');
   const res = await invite('owner', { email, role: 'agent' });
-  const { link } = spy.mock.calls.at(-1)![0] as unknown as { link: string };
+  const jobs = await queue('email-notifications').getJobs(['waiting']);
+  const job = jobs.find((j) => j.name === 'invite' && j.data.inviteId === res.body.id)!;
+  expect(job.data).toEqual({ inviteId: res.body.id, orgId, requestId: expect.any(String) });
+  const spy = vi.spyOn(logger, 'info');
+  await runAs({ orgId }, () => emailInvite(job.data.inviteId));
+  const { text } = spy.mock.calls.at(-1)![0] as unknown as { text: string };
   spy.mockRestore();
-  return { id: res.body.id as string, token: link.split('/invite/')[1] };
+  return { id: res.body.id as string, token: text.match(/\/invite\/(\S+)/)![1] };
 };
 
 const preview = (token: string) => request(app).get(`/api/v1/invites/${token}`);

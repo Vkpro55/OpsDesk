@@ -1,5 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Job } from 'bullmq';
+import { emailInvite } from '../../services/invites.js';
+import { emailNotification } from '../../services/notifications.js';
+import { deliverWebhook } from '../../services/webhooks.js';
 import { logger } from '../../utils/logger.js';
 import type { JobContext, QueueName } from '../queues.js';
 
@@ -19,5 +22,12 @@ const devSleep: Processor = async (job) => {
 };
 
 export const processors: Processors = {
+  'email-notifications': {
+    invite: (job) => emailInvite(job.data.inviteId as string),
+    notification: (job) => emailNotification(job.data.notificationId as string),
+  },
+  // The job id (webhook_<eventId>) is the delivery id: the same on every retry,
+  // so a receiver can drop repeats.
+  'webhook-delivery': { 'ticket-event': (job) => deliverWebhook(job.data.eventId as string, job.id!) },
   'report-generation': { 'dev.sleep': devSleep },
 };

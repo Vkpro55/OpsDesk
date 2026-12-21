@@ -3,10 +3,13 @@ import request from 'supertest';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { config } from '../config/config.js';
+import { closeQueues, queue } from '../jobs/queues.js';
+import { runAs } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
 import { Membership, type Role } from '../models/membership.js';
 import { Organization } from '../models/organization.js';
 import { User } from '../models/user.js';
+import { emailInvite } from '../services/invites.js';
 import { signAccessToken } from '../services/tokens.js';
 import { logger } from '../utils/logger.js';
 import { hashPassword } from '../utils/password.js';
@@ -45,12 +48,18 @@ const patch = (who: Member, id: string, role: string) =>
 const remove = (who: Member, id: string) =>
   request(app).delete(`/api/v1/members/${id}`).set(as(who));
 
+// Runs the one queued invite email the way the worker would, then removes the
+// job, and reads the link from the email.
 const sendAndCatchToken = async (send: () => Promise<request.Response>) => {
-  const spy = vi.spyOn(logger, 'info');
   const res = await send();
-  const { link } = spy.mock.calls.at(-1)![0] as unknown as { link: string };
+  const jobs = await queue('email-notifications').getJobs(['waiting']);
+  const job = jobs.find((j) => j.name === 'invite' && j.data.inviteId === res.body.id);
+  const spy = vi.spyOn(logger, 'info');
+  await runAs({ orgId: job!.data.orgId }, () => emailInvite(job!.data.inviteId));
+  const { text } = spy.mock.calls.at(-1)![0] as unknown as { text: string };
   spy.mockRestore();
-  return { res, token: link.split('/invite/')[1] };
+  await job!.remove();
+  return { res, token: text.match(/\/invite\/(\S+)/)![1] };
 };
 
 beforeAll(async () => {
@@ -72,6 +81,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await queue('email-notifications').obliterate({ force: true });
+  await closeQueues();
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   await redis.quit();

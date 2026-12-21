@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { config } from '../config/config.js';
+import { enqueue } from '../jobs/queues.js';
 import { getContext, runAs } from '../middleware/requestContext.js';
 import { Invite } from '../models/invite.js';
 import { Membership, outranks, type Role } from '../models/membership.js';
@@ -7,9 +8,9 @@ import { Organization } from '../models/organization.js';
 import { User } from '../models/user.js';
 import { withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
-import { logger } from '../utils/logger.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { isDuplicateKey, verifyGoogleToken } from './auth.js';
+import { sendEmail } from './email.js';
 import { sha256 } from './tokens.js';
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -32,7 +33,9 @@ const assertCanGrant = (role: Role) => {
     throw new AppError('FORBIDDEN', 403, `A ${myRole} can't invite a ${role}.`);
 };
 
-// A fresh token + expiry on every send, so a resend kills the old link.
+// A new expiry and an unusable placeholder hash on every send, so a resend kills
+// the old link at once. The worker makes the real link when it emails it
+// (emailInvite): the token never sits in Redis or the database.
 async function sendInvite(invite: InviteDoc) {
   // Only this org's membership: never hint that the email has an account elsewhere.
   // Removed members may be re-invited (accept reactivates them).
@@ -51,8 +54,7 @@ async function sendInvite(invite: InviteDoc) {
       'This person is already a member of this organization.',
     );
 
-  const token = randomBytes(32).toString('base64url');
-  invite.tokenHash = sha256(token);
+  invite.tokenHash = sha256(randomBytes(32).toString('base64url'));
   invite.expiresAt = new Date(Date.now() + INVITE_TTL_MS);
   await invite.save().catch((err) => {
     if (isDuplicateKey(err, 'email'))
@@ -64,11 +66,7 @@ async function sendInvite(invite: InviteDoc) {
     throw err;
   });
 
-  // ponytail: link logged in place of an email; becomes emailQueue.add in M6.
-  logger.info(
-    { inviteId: invite.id, link: `${config.clientUrl}/invite/${token}` },
-    'invite sent',
-  );
+  await enqueue('email-notifications', 'invite', { inviteId: invite.id as string });
   return toInviteDto(invite);
 }
 
@@ -92,6 +90,32 @@ export async function resendInvite(id: string) {
   if (!invite) throw inviteNotFound();
   assertCanGrant(invite.role);
   return sendInvite(invite);
+}
+
+// Email processor. Runs in the invite's org context. Each send makes a new token,
+// so if a retry sends a second email, only the newest link works.
+export async function emailInvite(inviteId: string) {
+  const invite = await Invite.findById(inviteId);
+  if (!invite || invite.expiresAt <= new Date()) return 'skipped: invite gone';
+  const token = randomBytes(32).toString('base64url');
+  invite.tokenHash = sha256(token);
+  await invite.save();
+  const [org, inviter] = await Promise.all([
+    Organization.findById(invite.get('orgId')).select('name'),
+    User.findById(invite.invitedBy).select('name'),
+  ]);
+  await sendEmail({
+    to: invite.email,
+    template: 'invite',
+    data: {
+      orgName: org!.name,
+      inviterName: inviter?.name ?? 'Someone',
+      role: invite.role,
+      link: `${config.clientUrl}/invite/${token}`,
+      expiresAt: invite.expiresAt,
+    },
+  });
+  return 'sent';
 }
 
 export async function findInvite(token: string) {

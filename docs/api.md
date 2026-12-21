@@ -32,19 +32,20 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 
 | GET | `/members/staff` | – | **Agent and above.** `{ staff: [{ userId, name }] }`: active owners, managers and agents, by name. For @mentions and the assignee picker |
 
-`:id` is the membership (or invite) id. Until M6 the invite link is written to the server log instead of emailed.
+`:id` is the membership (or invite) id. Sending or resending an invite queues an `invite` email job (`email-notifications`); the worker makes the link, so the token is never stored or queued. Each send makes a new link and the old one stops working. Until an email provider is set up, the worker logs the email instead of sending it.
 
 ## Org settings (manager and above)
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/org/settings` | – | `{ name, timezone, businessHours, slaPolicies, categories, autoAssignMode }` |
-| PATCH | `/org/settings` | Any subset of the response fields; unknown keys → 400 | 200 full settings. `403 FORBIDDEN` if a non-owner sends `name` or `timezone`. `400 VALIDATION_ERROR` |
+| GET | `/org/settings` | – | `{ name, timezone, businessHours, slaPolicies, categories, autoAssignMode, webhookUrl, webhookSecret }`. `webhookSecret` is sent to the owner only |
+| PATCH | `/org/settings` | Any subset of the response fields except `webhookSecret`; unknown keys → 400 | 200 full settings. `403 FORBIDDEN` if a non-owner sends `name`, `timezone` or `webhookUrl`. `400 VALIDATION_ERROR` |
 
 - `timezone`: IANA `Area/Location` name or `UTC` (offsets like `+05:30` are refused).
 - `businessHours`: `{ mon..sun: { open: 'HH:MM', close: 'HH:MM' } | null }` in the org's timezone; `null` = closed; close after open.
 - `slaPolicies`: exactly one per priority `urgent|high|medium|low`: `{ priority, firstResponseMins, resolutionMins }`. Whole **business** minutes > 0, resolution ≥ first response. New targets apply to new tickets only.
 - `categories`: up to 50 unique (case-insensitive) names, 1–40 chars.
 - `autoAssignMode`: `off|round_robin|least_loaded`. Applied on `POST /tickets` to active agents (not managers or owners): round-robin takes turns in `userId` order; least-loaded picks the lowest `openTicketCount`. No active agent → the ticket stays unassigned.
+- `webhookUrl`: `https` URL (`http` also allowed outside production), up to 2000 chars, or `null` to turn webhooks off. Setting it the first time makes `webhookSecret` (64 hex chars); it is kept when the URL changes or is turned off. See [Webhooks](#webhooks).
 
 ## Tickets (any member)
 Customers see and list only tickets they requested; agents, managers and owners see every ticket in the org (ADR-020).
@@ -84,12 +85,25 @@ The user comes from the token; nobody can read or mark another user's notificati
 | POST | `/notifications/read-all` | – | 204 |
 | POST | `/notifications/:id/read` | – | 204. `404 NOTIFICATION_NOT_FOUND` (not yours or gone) |
 
-Sent when: a ticket is assigned to you by someone else (or auto-assigned), you're in a message's `mentions`, or the requester replies publicly on a ticket assigned to you. Never for your own action.
+Sent when: a ticket is assigned to you by someone else (or auto-assigned), you're in a message's `mentions`, or the requester replies publicly on a ticket assigned to you. Never for your own action. Each notification is also emailed once, through the `email-notifications` queue, if you are still an active member when the job runs.
+
+## Webhooks
+When `webhookUrl` is set, every ticket event (the same events as the timeline, internal notes included) is POSTed to it after the change commits, one `webhook-delivery` job per event. The URL and secret are read when the job runs.
+
+Body: `{ id, type, createdAt, ticket: { id, number }, seq, visibility, actorId, payload }` (`id` is the ticket event id).
+
+Headers:
+- `X-OpsDesk-Signature: sha256=<hex>`: HMAC-SHA256 of the raw body with `webhookSecret`. Check it against the raw bytes, before parsing, with a constant-time compare.
+- `X-OpsDesk-Event`: the event type, e.g. `ticket.created`.
+- `X-OpsDesk-Delivery`: the same on every retry of one delivery; use it to drop repeats.
+
+Any 2xx answer is success. Anything else, a network error, or no answer within 10 s is retried 5 times in all (waiting 2, 4, 8, 16 s), then the delivery goes to the dead letters. Redirects are not followed. In production the URL may not resolve to a private, loopback or link-local address.
 
 ## Development only (not mounted when `NODE_ENV=production`)
 | Method | Path | Body | Response |
 |---|---|---|---|
 | POST | `/dev/jobs/sleep` | `{ ms?: 0..60000 }` (default 5000) | 202 `{ jobId, requestId }`. Adds a `dev.sleep` job to `report-generation`, to watch the worker log it with this requestId and to try a shutdown mid-job |
+| POST | `/dev/flaky-webhook?key=&fails=` | any (no auth) | 502 for the first `fails` (0..20, default 3) calls with this `key` (default `default`), then 200. Point `webhookUrl` here to watch the worker retry a delivery. Counts live in memory until the server restarts |
 
 ## Invites (public)
 | Method | Path | Body | Response |

@@ -20,6 +20,8 @@ const notificationSchema = new Schema(
       actorName: { type: String, default: null },
     },
     readAt: { type: Date, default: null },
+    // Set by the email processor, so a retried job doesn't email twice.
+    emailedAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

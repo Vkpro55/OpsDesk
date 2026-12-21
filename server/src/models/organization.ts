@@ -66,6 +66,9 @@ const settingsSchema = new Schema(
       default: ['general', 'billing', 'technical'],
     },
     autoAssignMode: { type: String, enum: AUTO_ASSIGN_MODES, default: 'off' },
+    // Ticket events are POSTed here, signed with webhookSecret (generated on first set).
+    webhookUrl: { type: String, default: null },
+    webhookSecret: { type: String, default: null },
   },
   { _id: false },
 );

@@ -23,8 +23,10 @@ export interface JobContext {
 
 export const redisConnection = { host: config.redisHost, port: config.redisPort };
 
-// Tests get their own keys, so a test worker never takes a local dev job.
-export const QUEUE_PREFIX = config.nodeEnv === 'test' ? 'bull-test' : 'bull';
+// Tests get their own keys, so a test worker never takes a local dev job; one
+// prefix per vitest worker, since test files run in parallel and clean up their queues.
+export const QUEUE_PREFIX =
+  config.nodeEnv === 'test' ? `bull-test-${process.env.VITEST_POOL_ID ?? 0}` : 'bull';
 
 // 5 tries, waiting 2s, 4s, 8s, 16s between them. Completed jobs go after a day;
 // failed ones stay for the Jobs screen and the dead-letter flow.

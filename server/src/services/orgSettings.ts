@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { getContext } from '../middleware/requestContext.js';
 import { Organization } from '../models/organization.js';
 import { AppError } from '../utils/errors.js';
@@ -13,12 +14,17 @@ export interface SettingsPatch extends Partial<
     | 'slaPolicies'
     | 'categories'
     | 'autoAssignMode'
+    | 'webhookUrl'
   >
 > {
   name?: string;
 }
 
-const toDto = (org: OrgDoc) => ({ name: org.name, ...org.toObject().settings });
+// Only the owner sees the webhook secret, as only the owner sets the webhook.
+const toDto = (org: OrgDoc) => {
+  const { webhookSecret, ...settings } = org.toObject().settings;
+  return { name: org.name, ...settings, ...(getContext()!.role === 'owner' && { webhookSecret }) };
+};
 
 // Organization is the tenant itself (no tenant plugin): the id comes only from the auth context.
 export async function getSettings() {
@@ -28,17 +34,27 @@ export async function getSettings() {
 
 export async function updateSettings({ name, ...settings }: SettingsPatch) {
   const { orgId, role } = getContext()!;
-  if (role !== 'owner' && (name !== undefined || settings.timezone !== undefined))
+  // The webhook sends every ticket event, internal notes too, outside the app.
+  if (
+    role !== 'owner' &&
+    (name !== undefined || settings.timezone !== undefined || settings.webhookUrl !== undefined)
+  )
     throw new AppError(
       'FORBIDDEN',
       403,
-      'Only the owner can change the organization name and timezone.',
+      'Only the owner can change the organization name, timezone and webhook.',
     );
 
   const $set: Record<string, unknown> = {};
   if (name !== undefined) $set.name = name;
   for (const [key, value] of Object.entries(settings))
     $set[`settings.${key}`] = value;
+
+  if (settings.webhookUrl) {
+    const current = await Organization.findById(orgId).select('settings.webhookSecret');
+    if (!current!.settings.webhookSecret)
+      $set['settings.webhookSecret'] = randomBytes(32).toString('hex');
+  }
 
   const org = await Organization.findByIdAndUpdate(
     orgId,

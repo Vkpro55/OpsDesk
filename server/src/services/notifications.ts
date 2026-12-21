@@ -1,9 +1,13 @@
 import { Types } from 'mongoose';
+import { config } from '../config/config.js';
+import { enqueue } from '../jobs/queues.js';
+import { Membership } from '../models/membership.js';
 import { NOTIFICATION_TYPES, Notification } from '../models/notification.js';
 import { User } from '../models/user.js';
 import { track, io } from '../sockets/index.js';
 import { userRoom } from '../sockets/rooms.js';
 import { AppError } from '../utils/errors.js';
+import { sendEmail } from './email.js';
 import { logger } from '../utils/logger.js';
 import type { EventDoc } from './messages.js';
 import { type TicketDoc, viewer } from './tickets.js';
@@ -85,15 +89,61 @@ export function notifyTicketEvents(ticket: TicketDoc, events: EventDoc[]) {
             },
           })),
         );
-        for (const n of saved)
+        for (const n of saved) {
           io?.to(userRoom(String(n.userId))).emit('notification:created', {
             notification: toNotificationDTO(n),
           });
+          await enqueue('email-notifications', 'notification', { notificationId: n.id as string }, {
+            jobId: `notification-email_${n.id}`,
+          });
+        }
       } catch (err) {
         logger.error({ err }, 'notify failed');
       }
     })(),
   );
+}
+
+// The same wording as the bell (client notificationTitle).
+export function notificationTitle(n: { type: string; data?: { ticketNumber: number; actorName?: string | null } | null }) {
+  const number = n.data!.ticketNumber;
+  const who = n.data!.actorName ?? 'Someone';
+  switch (n.type) {
+    case 'assigned':
+      return n.data!.actorName ? `${who} assigned you #${number}` : `You were assigned #${number}`;
+    case 'mentioned':
+      return `${who} mentioned you in a note`;
+    case 'reply':
+      return `${who} replied on #${number}`;
+    case 'sla_warning':
+      return `SLA at risk on #${number}`;
+    default:
+      return `SLA breached on #${number}`;
+  }
+}
+
+// Email processor, in the notification's org context. Skips what was already
+// emailed (a retry) and people no longer active in the org.
+export async function emailNotification(notificationId: string) {
+  const n = await Notification.findById(notificationId);
+  if (!n || n.emailedAt) return 'skipped';
+  const orgId = String(n.get('orgId'));
+  const [user, active] = await Promise.all([
+    User.findById(n.userId).select('email'),
+    Membership.exists({ orgId, userId: n.userId, status: 'active' }),
+  ]);
+  if (!user || !active) return 'skipped: not an active member';
+  await sendEmail({
+    to: user.email,
+    template: 'notification',
+    data: {
+      title: notificationTitle(n),
+      ticketLine: `#${n.data!.ticketNumber} ${n.data!.subject}`,
+      link: `${config.clientUrl}/tickets/${String(n.data!.ticketId)}`,
+    },
+  });
+  await Notification.updateOne({ _id: n._id }, { emailedAt: new Date() });
+  return 'sent';
 }
 
 const LIST_LIMIT = 30;

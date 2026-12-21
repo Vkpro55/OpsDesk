@@ -109,7 +109,8 @@ const deadLetterFor = async (job: Job) => {
       jobId: job.id,
       jobCreatedAt: new Date(job.timestamp),
     });
-    if (d) return d;
+    // The dead-letter queue copy is added just after the record: wait for it too.
+    if (d) return flushDeadLetters().then(() => d);
     await sleep(50);
   }
   throw new Error(`no dead letter for job ${job.id}`);

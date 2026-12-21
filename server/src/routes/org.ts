@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from '../config/config.js';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import {
@@ -95,6 +96,11 @@ const settingsPatch = z
     slaPolicies,
     categories,
     autoAssignMode: z.enum(AUTO_ASSIGN_MODES),
+    // https only in production; http allowed elsewhere for local receivers.
+    webhookUrl: z
+      .url({ protocol: config.nodeEnv === 'production' ? /^https$/ : /^https?$/ })
+      .max(2000)
+      .nullable(),
   })
   .partial()
   .strict();

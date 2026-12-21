@@ -13,9 +13,11 @@ import { TicketEvent } from '../models/ticketEvent.js';
 import { User } from '../models/user.js';
 import type { EventDoc } from './messages.js';
 import { emitTicketEvents } from '../sockets/emit.js';
+import { track } from '../sockets/index.js';
 import { onCommit, withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
 import { notifyTicketEvents } from './notifications.js';
+import { enqueueWebhooksSafely } from './webhooks.js';
 import { onlineUserIds } from './presence.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
@@ -263,6 +265,7 @@ const publishAfterCommit = (ticket: TicketDoc, events: EventDoc[]) =>
   onCommit(() => {
     void emitTicketEvents(ticket, events);
     notifyTicketEvents(ticket, events);
+    track(enqueueWebhooksSafely(ticket, events));
   });
 
 export interface Change {
