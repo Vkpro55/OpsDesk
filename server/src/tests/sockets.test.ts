@@ -82,10 +82,13 @@ const connect = (auth: Record<string, unknown> = {}) =>
 
 const join = (s: Client, payload: unknown) => s.emitWithAck('ticket:join', payload);
 
-// Records every event a socket receives, so a test can assert on silence.
+// Presence, viewers and typing have their own tests; the rest ignore them.
+const ticketEvent = (event: string) => !/^(presence|viewers|typing):/.test(event);
+
+// Records every ticket event a socket receives, so a test can assert on silence.
 const inbox = (s: Client) => {
   const got: string[] = [];
-  s.onAny((event: string) => got.push(event));
+  s.onAny((event: string) => ticketEvent(event) && got.push(event));
   return got;
 };
 
@@ -198,7 +201,7 @@ it('ticket:leave stops the ticket’s events', async () => {
 
 const record = (s: Client) => {
   const got: [string, Record<string, unknown>][] = [];
-  s.onAny((event: string, payload: Record<string, unknown>) => got.push([event, payload]));
+  s.onAny((event: string, payload: Record<string, unknown>) => ticketEvent(event) && got.push([event, payload]));
   return got;
 };
 
@@ -336,6 +339,118 @@ it('rejoining asks for a REST refetch when events expired or lastSeq is ahead', 
   const s = await connect({ token: owner.token });
   for (const lastSeq of [last, last + 5])
     expect(await join(s, { ticketId, lastSeq })).toEqual({ ok: true, resyncRequired: true });
+});
+
+const events = (s: Client, prefix: string) => {
+  const got: [string, Record<string, unknown>][] = [];
+  s.onAny((event: string, payload: Record<string, unknown>) => {
+    if (event.startsWith(prefix)) got.push([event, payload]);
+  });
+  return got;
+};
+
+it('typing: internal-note typing reaches staff only; public typing reaches the customer', async () => {
+  const ticketId = await createTicket(acme.alice);
+  const typist = await connect({ token: owner.token });
+  const otherStaff = await connect({ token: acme.agent.token });
+  const customer = await connect({ token: acme.alice.token });
+  for (const s of [typist, otherStaff, customer]) await join(s, { ticketId });
+  const staffGot = events(otherStaff, 'typing:');
+  const customerGot = events(customer, 'typing:');
+
+  const type = (s: Client, channel: string) => s.emitWithAck('typing:start', { ticketId, channel });
+  expect(await type(typist, 'internal')).toEqual({ ok: true });
+  await sleep(150);
+  expect(staffGot).toHaveLength(1);
+  expect(customerGot).toEqual([]);
+
+  await type(typist, 'public');
+  await sleep(150);
+  expect(customerGot).toEqual([
+    ['typing:start', { ticketId, channel: 'public', userId: owner.userId, name: 'Owner' }],
+  ]);
+
+  expect(await type(customer, 'internal')).toMatchObject({ error: { code: 'NOT_IN_TICKET' } });
+  const outsider = await connect({ token: acme.bob.token });
+  expect(await type(outsider, 'public')).toMatchObject({ error: { code: 'NOT_IN_TICKET' } });
+});
+
+it('presence: online with the first tab, away only when every tab is away, offline after the last closes', async () => {
+  const agent2 = await addMember('agent', 'agent2@acme.com');
+  const watcher = await connect({ token: owner.token });
+  const seen = events(watcher, 'presence:');
+  const about = () => seen.filter(([, p]) => p.userId === agent2.userId).map(([, p]) => p.status);
+
+  const tab1 = await connect({ token: agent2.token });
+  const tab2 = await connect({ token: agent2.token });
+  await sleep(200);
+  expect(about()).toEqual(['online']);
+  expect(await watcher.emitWithAck('presence:list', {})).toMatchObject({
+    ok: true,
+    presence: { [agent2.userId]: 'online' },
+  });
+
+  tab1.emit('presence:away');
+  await sleep(200);
+  expect(about()).toEqual(['online']);
+  tab2.emit('presence:away');
+  await sleep(200);
+  expect(about()).toEqual(['online', 'away']);
+
+  tab1.close();
+  tab2.close();
+  await sleep(300);
+  expect(about()).toEqual(['online', 'away', 'offline']);
+});
+
+it('presence: a customer sees only the agent handling their open ticket', async () => {
+  const agent3 = await addMember('agent', 'agent3@acme.com');
+  const ticketId = await createTicket(acme.alice);
+  await ownerDoes(ticketId, '/assign', { assigneeId: agent3.userId });
+  const customer = await connect({ token: acme.alice.token });
+  await join(customer, { ticketId });
+  const seen = events(customer, 'presence:');
+
+  await connect({ token: agent3.token });
+  await sleep(300);
+  expect(seen).toEqual([['presence:updated', { userId: agent3.userId, status: 'online' }]]);
+  const list = (await customer.emitWithAck('presence:list', {})) as { presence: Record<string, string> };
+  expect(list.presence[agent3.userId]).toBe('online');
+  expect(list.presence).not.toHaveProperty(owner.userId);
+});
+
+it('viewers: staff see who has the ticket open; customers never get the list', async () => {
+  const ticketId = await createTicket(acme.alice);
+  const staff = await connect({ token: owner.token });
+  const seen = events(staff, 'viewers:');
+  await join(staff, { ticketId });
+  const customer = await connect({ token: acme.alice.token });
+  const customerSeen = events(customer, 'viewers:');
+  await join(customer, { ticketId });
+  await sleep(200);
+  const names = () => (seen.at(-1)![1].viewers as { name: string }[]).map((v) => v.name).sort();
+  expect(names()).toEqual(['Owner', 'alice']);
+
+  await customer.emitWithAck('ticket:leave', { ticketId });
+  await sleep(200);
+  expect(names()).toEqual(['Owner']);
+  expect(customerSeen).toEqual([]);
+});
+
+it('auto-assign prefers an online agent over a less loaded offline one', async () => {
+  const offline = await addMember('agent', 'offline@acme.com');
+  const online = await addMember('agent', 'online@acme.com');
+  await connect({ token: online.token });
+  await sleep(200);
+  await Membership.updateMany({ orgId, role: 'agent' }, { openTicketCount: 50 });
+  await Membership.updateOne({ userId: offline.userId }, { openTicketCount: 0 });
+  await Organization.updateOne({ _id: orgId }, { 'settings.autoAssignMode': 'least_loaded' });
+
+  const ticketId = await createTicket(acme.alice);
+  const res = await request(app).get(`/api/v1/tickets/${ticketId}`).set(as(owner));
+  expect(res.body.assigneeId).not.toBe(offline.userId);
+  expect(res.body.assigneeId).not.toBeNull();
+  await Organization.updateOne({ _id: orgId }, { 'settings.autoAssignMode': 'off' });
 });
 
 it('a role change disconnects the member so they rejoin with the new role', async () => {

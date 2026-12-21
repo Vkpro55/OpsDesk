@@ -7,6 +7,7 @@ import { config } from '../config/config.js';
 import { asyncLocalStorage } from '../middleware/requestContext.js';
 import redis from '../utils/redis.js';
 import { type SocketData, socketAuth } from './auth.js';
+import { registerPresence } from './presence.js';
 import { registerRooms, userRoom } from './rooms.js';
 
 export let io:
@@ -28,7 +29,7 @@ export function attachSockets(httpServer: HttpServer) {
     socket.use((_event, next) =>
       asyncLocalStorage.run({ requestId: randomUUID(), ...socket.data }, next),
     );
-    registerRooms(socket);
+    registerRooms(socket, registerPresence(socket));
   });
   return io;
 }
@@ -38,7 +39,17 @@ export async function disconnectUser(orgId: string, userId: string) {
   for (const s of sockets) if (s.data.orgId === orgId) s.disconnect(true);
 }
 
+// Redis work started by socket events (presence, viewers). Closing sockets fires
+// their disconnect cleanup; shutdown waits for it before Redis goes away.
+const pending = new Set<Promise<unknown>>();
+export function track(work: Promise<unknown>) {
+  pending.add(work);
+  void work.finally(() => pending.delete(work));
+  return work;
+}
+
 export async function closeSockets() {
   await io?.close();
+  await Promise.allSettled([...pending]);
   await Promise.all(pubsub.map((c) => c.quit()));
 }

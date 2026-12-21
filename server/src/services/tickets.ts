@@ -14,6 +14,7 @@ import { User } from '../models/user.js';
 import { emitTicketEvents } from '../sockets/emit.js';
 import { onCommit, withTransaction } from '../utils/db.js';
 import { AppError } from '../utils/errors.js';
+import { onlineUserIds } from './presence.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
   allowedMoves,
@@ -33,7 +34,7 @@ export interface NewTicket {
 }
 
 const FIRST_TICKET_NUMBER = 1001;
-const OPEN_STATUSES: TicketStatus[] = ['open', 'in_progress', 'waiting_on_customer'];
+export const OPEN_STATUSES: TicketStatus[] = ['open', 'in_progress', 'waiting_on_customer'];
 
 export const viewer = (): Viewer & { orgId: string } => {
   const { orgId, userId, role } = getContext()!;
@@ -111,10 +112,21 @@ async function staffName(orgId: string, userId: string) {
   return (await User.findById(userId).select('name'))!.name;
 }
 
-// Call inside a transaction. Active agents only.
-// ponytail: "active", not "online"; filter by presence once it exists (5.6).
+// Call inside a transaction. Online agents first; when none is online, any
+// active agent, so the ticket still gets an owner who sees it on return.
 async function pickAgent(orgId: string, mode: AutoAssignMode) {
-  const agents = { orgId, role: 'agent', status: 'active' } as const;
+  const active = { orgId, role: 'agent', status: 'active' } as const;
+  const online = await onlineUserIds(orgId);
+  return (
+    (online.length && (await pickFrom({ ...active, userId: { $in: online } }, mode))) ||
+    pickFrom(active, mode)
+  );
+}
+
+async function pickFrom(
+  agents: { orgId: string; role: 'agent'; status: 'active'; userId?: { $in: string[] } },
+  mode: AutoAssignMode,
+) {
   if (mode === 'least_loaded') {
     const least = await Membership.findOne(agents).sort({
       openTicketCount: 1,
