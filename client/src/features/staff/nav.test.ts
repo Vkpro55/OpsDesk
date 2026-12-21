@@ -6,8 +6,9 @@ const labels = (role: Parameters<typeof navFor>[0]) => navFor(role).flatMap((g) 
 it('agents see Support only; managers and the owner also see Admin', () => {
   expect(labels('agent')).toEqual(['Tickets'])
   expect(navFor('agent').map((g) => g.name)).toEqual(['Support'])
-  expect(labels('manager')).toEqual(['Tickets', 'SLA', 'Members', 'Settings', 'Jobs'])
-  expect(labels('owner')).toEqual(['Tickets', 'SLA', 'Members', 'Settings', 'Jobs'])
+  expect(labels('manager')).toEqual(['Tickets', 'Analytics', 'SLA', 'Members', 'Settings', 'Jobs'])
+  expect(labels('owner')).toEqual(['Tickets', 'Analytics', 'SLA', 'Members', 'Settings', 'Jobs'])
+  expect(canOpen('agent', '/analytics')).toBe(false)
   expect(labels('customer')).toEqual([])
 })
 
