@@ -28,5 +28,7 @@ const messageSchema = new Schema(
 
 messageSchema.plugin(tenantPlugin);
 messageSchema.index({ orgId: 1, ticketId: 1, createdAt: 1 });
+// Ticket search (8.1). One text index per collection; orgId first keeps each org's search in its own part.
+messageSchema.index({ orgId: 1, body: 'text' });
 
 export const Message = model('Message', messageSchema);

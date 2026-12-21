@@ -17,12 +17,15 @@ const liveClock = (states: Live[]) => ({
   $or: CLOCKS.map((c) => ({ [`sla.${c}.state`]: { $in: states }, [`sla.${c}.metAt`]: null })),
 });
 
+// At risk excludes tickets where any clock has breached, so the two never overlap.
+export const liveSlaFilter = (state: 'at_risk' | 'breached') =>
+  state === 'breached' ? liveClock(['breached']) : { ...liveClock(['at_risk']), $nor: liveClock(['breached']).$or };
+
 // For the queue's count strip: a ticket counts once, as breached if any clock is.
 export async function countLiveSla() {
-  const breached = liveClock(['breached']);
   const [atRisk, breachedCount] = await Promise.all([
-    Ticket.countDocuments({ ...liveClock(['at_risk']), $nor: breached.$or }),
-    Ticket.countDocuments(breached),
+    Ticket.countDocuments(liveSlaFilter('at_risk')),
+    Ticket.countDocuments(liveSlaFilter('breached')),
   ]);
   return { slaAtRisk: atRisk, slaBreached: breachedCount };
 }

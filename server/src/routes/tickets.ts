@@ -36,20 +36,38 @@ const createBody = z
   })
   .strict();
 
+// Comma-separated list, e.g. ?status=open,in_progress.
+const csv = <T extends z.ZodType<unknown, string>>(item: T) =>
+  z
+    .string()
+    .transform((s) => s.split(','))
+    .pipe(z.array(item).max(20))
+    .optional();
+const instant = z.iso
+  .datetime({ offset: true })
+  .transform((s) => new Date(s))
+  .optional();
+
+// The parsed object is the only input to the Mongo query (no req.query pass-through).
 const listQuery = z
   .object({
+    // updatedAt-ms_id for sort=updated; a plain offset for sort=relevance.
     cursor: z
       .string()
-      .regex(/^\d{1,15}_[0-9a-f]{24}$/i, 'Invalid cursor.')
+      .regex(/^(\d{1,15}_[0-9a-f]{24}|\d{1,4})$/i, 'Invalid cursor.')
       .optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),
-    status: z
-      .string()
-      .transform((s) => s.split(','))
-      .pipe(z.array(z.enum(TICKET_STATUSES)))
-      .optional(),
-    assignee: z.enum(['me', 'none']).optional(),
+    status: csv(z.enum(TICKET_STATUSES)),
+    priority: csv(z.enum(PRIORITIES)),
+    assignee: z.union([z.enum(['me', 'none']), objectId]).optional(),
     requester: objectId.optional(),
+    category: z.string().trim().min(1).max(40).optional(),
+    tags: csv(z.string().trim().min(1).max(40)),
+    createdFrom: instant,
+    createdTo: instant,
+    slaState: z.enum(['at_risk', 'breached']).optional(),
+    q: z.string().trim().min(1).max(200).optional(),
+    sort: z.enum(['relevance', 'updated']).optional(),
   })
   .strict();
 

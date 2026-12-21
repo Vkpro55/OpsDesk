@@ -20,7 +20,7 @@ import { queueAttachmentChecks, toAttachmentDTO, type Upload } from './attachmen
 import { notifyTicketEvents } from './notifications.js';
 import { enqueueWebhooksSafely } from './webhooks.js';
 import { onlineUserIds } from './presence.js';
-import { countLiveSla } from './slaSummary.js';
+import { countLiveSla, liveSlaFilter } from './slaSummary.js';
 import { type Calendar, newSla, nextSla, type Policy, type Sla, withProgress } from './sla.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
@@ -654,44 +654,96 @@ export async function countTickets() {
 
 // Cursor = "<updatedAt ms>_<id>" of the last item; the next page is everything
 // strictly older in (updatedAt desc, _id desc) order.
-export async function listTickets({
-  cursor,
-  limit,
-  status,
-  assignee,
-  requester,
-}: {
+export interface TicketFilters {
   cursor?: string;
   limit: number;
   status?: TicketStatus[];
-  assignee?: 'me' | 'none';
+  priority?: (typeof PRIORITIES)[number][];
+  assignee?: string; // 'me' | 'none' | a user id
   requester?: string;
-}) {
+  category?: string;
+  tags?: string[];
+  createdFrom?: Date;
+  createdTo?: Date;
+  slaState?: 'at_risk' | 'breached';
+  q?: string;
+  sort?: 'relevance' | 'updated';
+}
+
+// ponytail: reads up to 5,000 matching messages and 1,000 tickets per search; page past that if search ever needs it.
+const MESSAGE_HITS = 5000;
+const SEARCH_TICKETS = 1000;
+
+// Tickets whose conversation mentions q. Customers search public replies only.
+async function ticketIdsFromMessages(q: string, me: Viewer) {
+  const hits = await Message.find({
+    $text: { $search: q },
+    ...(me.role === 'customer' && { visibility: 'public' }),
+  })
+    .select('ticketId')
+    .limit(MESSAGE_HITS)
+    .lean();
+  return hits.map((m) => String(m.ticketId));
+}
+
+export async function listTickets(f: TicketFilters) {
   const me = viewer();
-  const filter: QueryFilter<TicketDoc> = {};
-  if (me.role === 'customer') filter.requesterId = me.userId;
-  else if (requester) filter.requesterId = requester;
-  if (status?.length) filter.status = { $in: status };
-  if (assignee) filter.assigneeId = assignee === 'me' ? me.userId : null;
-  if (cursor) {
-    const [ms, id] = cursor.split('_');
-    const updatedAt = new Date(Number(ms));
-    const _id = new Types.ObjectId(id);
-    filter.updatedAt = { $lte: updatedAt };
-    filter.$or = [{ updatedAt: { $lt: updatedAt } }, { _id: { $lt: _id } }];
+  const and: QueryFilter<TicketDoc>[] = [];
+  const base: QueryFilter<TicketDoc> = {};
+  if (me.role === 'customer') base.requesterId = me.userId;
+  else if (f.requester) base.requesterId = f.requester;
+  if (f.status?.length) base.status = { $in: f.status };
+  if (f.priority?.length) base.priority = { $in: f.priority };
+  if (f.assignee) base.assigneeId = f.assignee === 'me' ? me.userId : f.assignee === 'none' ? null : f.assignee;
+  if (f.category) base.category = f.category;
+  if (f.tags?.length) base.tags = { $all: f.tags };
+  if (f.createdFrom || f.createdTo)
+    base.createdAt = { ...(f.createdFrom && { $gte: f.createdFrom }), ...(f.createdTo && { $lt: f.createdTo }) };
+  // Customers never see SLA, so they can't filter by it either.
+  if (f.slaState && me.role !== 'customer') and.push(liveSlaFilter(f.slaState));
+  const filter = () => (and.length ? { ...base, $and: and } : base);
+
+  // Search, in two steps: subject/description hits (best score first), then tickets
+  // whose messages match. ($text inside an $or can't use the orgId-prefixed index:
+  // MongoDB drops the branch's orgId because the tenant filter repeats it on top.)
+  let ranked: string[] = [];
+  if (f.q) {
+    const [hits, fromMessages] = await Promise.all([
+      Ticket.find({ ...filter(), $text: { $search: f.q } }, { score: { $meta: 'textScore' } })
+        .sort({ score: { $meta: 'textScore' } })
+        .select('_id')
+        .limit(SEARCH_TICKETS)
+        .lean(),
+      ticketIdsFromMessages(f.q, me),
+    ]);
+    ranked = [...new Set([...hits.map((t) => String(t._id)), ...fromMessages])].slice(0, SEARCH_TICKETS);
+    base._id = { $in: ranked.map((id) => new Types.ObjectId(id)) };
   }
 
-  const found = await Ticket.find(filter)
-    .sort({ updatedAt: -1, _id: -1 })
-    .limit(limit + 1);
-  const items = found.slice(0, limit);
+  const byRelevance = Boolean(f.q) && f.sort !== 'updated';
+  const offset = byRelevance && f.cursor && !f.cursor.includes('_') ? Number(f.cursor) : 0;
+  let found: TicketDoc[];
+  if (byRelevance) {
+    // ponytail: offset paging over at most 1,000 ranked ids (a score has no stable cursor).
+    const matching = new Set((await Ticket.find(filter()).select('_id').lean()).map((t) => String(t._id)));
+    const page = ranked.filter((id) => matching.has(id)).slice(offset, offset + f.limit + 1);
+    const docs = new Map((await Ticket.find({ _id: { $in: page } })).map((t) => [t.id as string, t]));
+    found = page.map((id) => docs.get(id)!);
+  } else {
+    if (f.cursor?.includes('_')) {
+      const [ms, id] = f.cursor.split('_');
+      const updatedAt = new Date(Number(ms));
+      and.push({ updatedAt: { $lte: updatedAt } }, { $or: [{ updatedAt: { $lt: updatedAt } }, { _id: { $lt: new Types.ObjectId(id) } }] });
+    }
+    found = await Ticket.find(filter()).sort({ updatedAt: -1, _id: -1 }).limit(f.limit + 1);
+  }
+
+  const items = found.slice(0, f.limit);
   const last = items.at(-1);
-  const names = await lookupsFor(items);
+  const lookups = await lookupsFor(items);
+  const more = found.length > f.limit && last;
   return {
-    items: items.map((t) => toTicketDTO(t, me, names)),
-    nextCursor:
-      found.length > limit && last
-        ? `${last.updatedAt.getTime()}_${last.id}`
-        : null,
+    items: items.map((t) => toTicketDTO(t, me, lookups)),
+    nextCursor: !more ? null : byRelevance ? String(offset + f.limit) : `${last.updatedAt.getTime()}_${last.id}`,
   };
 }
