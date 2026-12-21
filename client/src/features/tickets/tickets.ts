@@ -1,3 +1,4 @@
+import type { TicketSla } from '../sla/sla'
 import { post, postForm } from '../../lib/api'
 import { download } from '../../lib/download'
 import { toFormErrors, type FormErrors } from '../../lib/formErrors'
@@ -41,6 +42,8 @@ export interface Ticket {
   attachments: Attachment[]
   createdAt: string
   updatedAt: string
+  // Staff only; null on tickets made before SLA tracking.
+  sla?: TicketSla | null
 }
 
 export type TicketRef = Pick<Ticket, 'id' | 'number' | 'subject' | 'status'>
@@ -54,7 +57,8 @@ export interface TicketPage {
 }
 
 // unassigned / mine count open, in progress and waiting tickets only.
-export type StatusCounts = Record<Status, number> & { unassigned: number; mine: number }
+// slaAtRisk / slaBreached: staff only.
+export type StatusCounts = Record<Status, number> & { unassigned: number; mine: number; slaAtRisk?: number; slaBreached?: number }
 
 export type ThreadItem =
   | {

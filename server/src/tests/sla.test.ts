@@ -1,6 +1,13 @@
 import { DateTime } from 'luxon';
 import { describe, expect, it } from 'vitest';
-import { addBusinessMinutes, businessMinutesBetween, type Calendar, newSla, nextSla } from '../services/sla.js';
+import {
+  addBusinessMinutes,
+  businessMinutesBetween,
+  type Calendar,
+  newSla,
+  nextSla,
+  withProgress,
+} from '../services/sla.js';
 
 const nineToFive = { open: '09:00', close: '17:00' };
 const weekdays = (hours: { open: string; close: string }, timezone: string, holidays: string[] = []): Calendar => ({
@@ -104,13 +111,14 @@ describe('SLA clocks on a ticket', () => {
 
   it('a new P1 ticket warns at 80% and is due at the target, in business time', () => {
     expect(fresh()).toEqual({
-      firstResponse: { targetMin: 60, warnAt: nyAt('2027-01-12T10:48'), dueAt: nyAt('2027-01-12T11:00'), metAt: null, state: 'on_track' },
+      firstResponse: { targetMin: 60, warnAt: nyAt('2027-01-12T10:48'), dueAt: nyAt('2027-01-12T11:00'), metAt: null, state: 'on_track', usedMin: null },
       resolution: {
         targetMin: 240,
         warnAt: nyAt('2027-01-12T13:12'),
         dueAt: nyAt('2027-01-12T14:00'),
         metAt: null,
         state: 'on_track',
+        usedMin: null,
         remainingMin: null,
       },
     });
@@ -119,11 +127,11 @@ describe('SLA clocks on a ticket', () => {
   it('the first staff reply meets first response; a late one is recorded as breached', () => {
     const now = nyAt('2027-01-12T10:30');
     const met = nextSla(fresh(), { now, from: 'open', to: 'in_progress', staffReply: true }, ny);
-    expect(met.firstResponse).toMatchObject({ metAt: now, state: 'met' });
+    expect(met.firstResponse).toMatchObject({ metAt: now, state: 'met', usedMin: 30 });
     expect(nextSla(met, { now: nyAt('2027-01-12T12:00'), from: 'in_progress', to: 'in_progress', staffReply: true }, ny).firstResponse.metAt).toEqual(now);
 
     const late = nextSla(fresh(), { now: nyAt('2027-01-12T11:05'), from: 'open', to: 'open', staffReply: true }, ny);
-    expect(late.firstResponse).toMatchObject({ metAt: nyAt('2027-01-12T11:05'), state: 'breached' });
+    expect(late.firstResponse).toMatchObject({ metAt: nyAt('2027-01-12T11:05'), state: 'breached', usedMin: 65 });
     expect(nextSla(fresh(), { now, from: 'open', to: 'open' }, ny).firstResponse.metAt).toBeNull();
   });
 
@@ -178,4 +186,22 @@ it('a short target still warns at 80%: 2 minutes warn at 96 seconds (T-003)', ()
   const sla = newSla(start, { firstResponseMins: 2, resolutionMins: 2 }, allDay);
   expect(sla.firstResponse.warnAt).toEqual(new Date('2027-01-12T10:01:36Z'));
   expect(sla.firstResponse.dueAt).toEqual(new Date('2027-01-12T10:02:00Z'));
+});
+
+it('progress: % used and minutes left now, a paused clock keeps its minutes, a stopped one has none', () => {
+  const sla = newSla(nyAt('2027-01-12T10:00'), { firstResponseMins: 60, resolutionMins: 240 }, ny);
+  const now = nyAt('2027-01-12T13:18');
+  expect(withProgress(sla, now, ny).resolution).toMatchObject({ leftMin: 42, usedPct: 83 });
+  expect(withProgress(sla, now, ny).firstResponse).toMatchObject({ leftMin: -138, usedPct: 330 });
+
+  const paused = nextSla(sla, { now: nyAt('2027-01-12T11:00'), from: 'in_progress', to: 'waiting_on_customer' }, ny);
+  expect(withProgress(paused, nyAt('2027-01-14T10:00'), ny).resolution).toMatchObject({ leftMin: 180, usedPct: 25 });
+  const done = nextSla(sla, { now: nyAt('2027-01-12T10:22'), from: 'open', to: 'in_progress', staffReply: true }, ny);
+  expect(withProgress(done, now, ny).firstResponse).toMatchObject({ usedMin: 22, leftMin: null, usedPct: null });
+});
+
+it('progress is exact below a minute: a 2-minute target 18 s before due is 85% used', () => {
+  const allDay: Calendar = { timezone: 'UTC', hours: { tue: { open: '00:00', close: '23:59' } }, holidays: [] };
+  const sla = newSla(new Date('2027-01-12T10:00:00Z'), { firstResponseMins: 2, resolutionMins: 2 }, allDay);
+  expect(withProgress(sla, new Date('2027-01-12T10:01:42Z'), allDay).firstResponse).toMatchObject({ leftMin: 0.3, usedPct: 85 });
 });

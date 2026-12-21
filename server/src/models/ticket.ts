@@ -23,6 +23,7 @@ const slaClock = () => ({
   warnAt: Date,
   dueAt: Date,
   metAt: Date,
+  usedMin: Number,
   state: { type: String, enum: SLA_STATES, default: 'on_track' },
 });
 
@@ -30,7 +31,7 @@ const slaSchema = new Schema(
   {
     firstResponse: new Schema(slaClock(), { _id: false }),
     resolution: new Schema(
-      { ...slaClock(), remainingMin: Number, businessMinutes: Number },
+      { ...slaClock(), remainingMin: Number },
       { _id: false },
     ),
   },
@@ -70,6 +71,10 @@ ticketSchema.index({ orgId: 1, status: 1, lastActivityAt: 1 });
 
 // SLA dashboard (per org), and the breach job, which scans every org at once.
 ticketSchema.index({ orgId: 1, 'sla.resolution.state': 1, 'sla.resolution.dueAt': 1 });
+ticketSchema.index({ orgId: 1, 'sla.firstResponse.state': 1, 'sla.firstResponse.dueAt': 1 });
+// Dashboard periods: clocks stopped in a date range.
+ticketSchema.index({ orgId: 1, 'sla.resolution.metAt': 1 });
+ticketSchema.index({ orgId: 1, 'sla.firstResponse.metAt': 1 });
 ticketSchema.index({ 'sla.resolution.state': 1, 'sla.resolution.warnAt': 1 });
 ticketSchema.index({ 'sla.firstResponse.state': 1, 'sla.firstResponse.warnAt': 1 });
 

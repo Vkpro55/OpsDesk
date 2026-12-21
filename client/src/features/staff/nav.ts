@@ -11,9 +11,10 @@ export interface NavGroup {
   items: NavItem[]
 }
 
-// Only pages that exist. Add SLA and Analytics (Insights) as they're built.
+// Only pages that exist. Add Analytics (Insights) when it's built.
 const NAV: NavGroup[] = [
   { name: 'Support', items: [{ label: 'Tickets', to: '/tickets', minRole: 'agent' }] },
+  { name: 'Insights', items: [{ label: 'SLA', to: '/sla', minRole: 'manager' }] },
   {
     name: 'Admin',
     items: [

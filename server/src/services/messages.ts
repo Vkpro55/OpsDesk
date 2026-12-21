@@ -9,7 +9,7 @@ import type { Viewer } from './ticketPolicy.js';
 import { canTransition, type TicketStatus } from './ticketStateMachine.js';
 import {
   findVisibleTicket,
-  namesFor,
+  lookupsFor,
   recordChanges,
   toTicketDTO,
   viewer,
@@ -157,7 +157,7 @@ export async function postMessage(ticketId: string, input: NewMessage, uploads: 
     );
     return {
       message: dto,
-      ticket: toTicketDTO(updated, me, await namesFor([updated])),
+      ticket: toTicketDTO(updated, me, await lookupsFor([updated])),
     };
   });
   await queueAttachmentChecks(

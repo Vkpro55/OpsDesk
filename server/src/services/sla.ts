@@ -49,6 +49,7 @@ export function addBusinessMinutes(start: Date, minutes: number, cal: Calendar):
 }
 
 // Business minutes between two moments: each day's window overlapped with [start, end).
+// Exact (fractional): callers round for display, so a 2-minute target can show 85%.
 export function businessMinutesBetween(start: Date, end: Date, cal: Calendar): number {
   const from = DateTime.fromJSDate(start, { zone: cal.timezone });
   const to = DateTime.fromJSDate(end, { zone: cal.timezone });
@@ -59,7 +60,7 @@ export function businessMinutesBetween(start: Date, end: Date, cal: Calendar): n
     const overlap = DateTime.min(window.close, to).diff(DateTime.max(window.open, from)).toMillis();
     if (overlap > 0) ms += overlap;
   }
-  return Math.round(ms / 60_000);
+  return ms / 60_000;
 }
 
 // ---- SLA clocks on a ticket (ADR-009, ADR-025) ----
@@ -76,6 +77,8 @@ export interface Clock {
   dueAt: Date;
   metAt: Date | null;
   state: ClockState;
+  // Business minutes the clock ran, set when it stops (for "Met · 22m" and averages).
+  usedMin: number | null;
 }
 // remainingMin: business minutes left (negative = late), kept while paused or stopped.
 export interface Sla {
@@ -93,6 +96,7 @@ export function newSla(start: Date, policy: Policy, cal: Calendar): Sla {
     dueAt: addBusinessMinutes(start, target, cal),
     metAt: null,
     state: 'on_track',
+    usedMin: null,
   });
   return {
     firstResponse: clock(policy.firstResponseMins),
@@ -115,10 +119,14 @@ function runFrom<C extends Clock>(c: C, now: Date, left: number, cal: Calendar):
   };
 }
 
-const stop = <C extends Clock>(c: C, now: Date, late: boolean): C => ({
+const hundredths = (m: number) => Math.round(m * 100) / 100;
+
+// `left`: business minutes that were still to go (negative = late).
+const stop = <C extends Clock>(c: C, now: Date, left: number): C => ({
   ...c,
   metAt: now,
-  state: late || c.state === 'breached' ? 'breached' : 'met',
+  usedMin: hundredths(c.targetMin - left),
+  state: left < 0 || c.state === 'breached' ? 'breached' : 'met',
 });
 
 type Status = 'open' | 'in_progress' | 'waiting_on_customer' | 'resolved' | 'closed';
@@ -152,15 +160,15 @@ export function nextSla(sla: Sla, { now, from, to, staffReply, policy }: SlaChan
     }
   }
 
-  if (!fr.metAt && (staffReply || DONE.includes(to))) fr = stop(fr, now, now > fr.dueAt);
+  if (!fr.metAt && (staffReply || DONE.includes(to))) fr = stop(fr, now, minutesLeft(now, fr, cal));
 
   if (from !== to) {
     const left = () => (res.state === 'paused' ? res.remainingMin! : minutesLeft(now, res, cal));
     if (DONE.includes(to) && !DONE.includes(from)) {
       const l = left();
-      res = { ...stop(res, now, l <= 0), remainingMin: l };
+      res = { ...stop(res, now, l), remainingMin: l };
     } else if (DONE.includes(from) && !DONE.includes(to)) {
-      res = runFrom({ ...res, metAt: null }, now, res.remainingMin!, cal);
+      res = runFrom({ ...res, metAt: null, usedMin: null }, now, res.remainingMin!, cal);
       res.remainingMin = null;
     } else if (to === 'waiting_on_customer') {
       res = { ...res, remainingMin: left(), state: 'paused' };
@@ -169,4 +177,20 @@ export function nextSla(sla: Sla, { now, from, to, staffReply, policy }: SlaChan
     }
   }
   return { firstResponse: fr, resolution: res };
+}
+
+export type ClockProgress = { leftMin: number | null; usedPct: number | null };
+
+// What a badge or bar shows, computed now (the browser never does business-hours
+// math): minutes left (negative = over) and % of the target used, for a clock
+// that hasn't stopped. A paused clock shows what it had left when it paused.
+export function withProgress(sla: Sla, now: Date, cal: Calendar) {
+  const one = <C extends Clock>(c: C, paused: number | null): C & ClockProgress => {
+    const left = c.metAt ? null : (paused ?? minutesLeft(now, c, cal));
+    return { ...c, leftMin: left === null ? null : hundredths(left), usedPct: left === null ? null : Math.round((100 * (c.targetMin - left)) / c.targetMin) };
+  };
+  return {
+    firstResponse: one(sla.firstResponse, null),
+    resolution: one(sla.resolution, sla.resolution.state === 'paused' ? sla.resolution.remainingMin : null),
+  };
 }

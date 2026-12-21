@@ -20,7 +20,8 @@ import { queueAttachmentChecks, toAttachmentDTO, type Upload } from './attachmen
 import { notifyTicketEvents } from './notifications.js';
 import { enqueueWebhooksSafely } from './webhooks.js';
 import { onlineUserIds } from './presence.js';
-import { type Calendar, newSla, nextSla, type Policy, type Sla } from './sla.js';
+import { countLiveSla } from './slaSummary.js';
+import { type Calendar, newSla, nextSla, type Policy, type Sla, withProgress } from './sla.js';
 import { canViewTicket, type Viewer } from './ticketPolicy.js';
 import {
   allowedMoves,
@@ -48,20 +49,29 @@ export const viewer = (): Viewer & { orgId: string } => {
   return { orgId: orgId!, userId: userId!, role: role! };
 };
 
-// userId -> name for every requester and assignee (plus `more`), in one query.
-export async function namesFor(tickets: TicketDoc[], more: unknown[] = []) {
-  const ids = [...tickets.flatMap((t) => [t.requesterId, t.assigneeId]), ...more].filter(
-    Boolean,
-  );
-  const users = await User.find({ _id: { $in: ids } }).select('name');
-  return new Map(users.map((u) => [u.id as string, u.name]));
+export interface Lookups {
+  names: Map<string, string>;
+  cal: Calendar | null;
+  now: Date;
 }
 
-export const toTicketDTO = (
-  t: TicketDoc,
-  v: Viewer,
-  names: Map<string, string>,
-) => ({
+// What toTicketDTO needs besides the tickets (all from one org): userId -> name
+// for every requester and assignee (plus `more`), and the org's SLA calendar.
+export async function lookupsFor(tickets: TicketDoc[], more: unknown[] = []): Promise<Lookups> {
+  const ids = [...tickets.flatMap((t) => [t.requesterId, t.assigneeId]), ...more].filter(Boolean);
+  const orgId = tickets[0]?.get('orgId');
+  const [users, org] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select('name'),
+    orgId ? Organization.findById(orgId).select(SLA_FIELDS).lean<SlaSettings>() : null,
+  ]);
+  return {
+    names: new Map(users.map((u) => [u.id as string, u.name])),
+    cal: org ? calendarOf(org) : null,
+    now: new Date(),
+  };
+}
+
+export const toTicketDTO = (t: TicketDoc, v: Viewer, { names, cal, now }: Lookups) => ({
   id: t.id as string,
   number: t.number,
   subject: t.subject,
@@ -82,7 +92,10 @@ export const toTicketDTO = (
   attachments: t.attachments.map(toAttachmentDTO),
   createdAt: t.createdAt,
   updatedAt: t.updatedAt,
-  ...(v.role !== 'customer' && { sla: t.sla ?? null }),
+  // Staff only. Each clock also gets leftMin and usedPct as of now (ADR-027).
+  ...(v.role !== 'customer' && {
+    sla: t.sla?.resolution?.dueAt && cal ? withProgress(t.toObject().sla as Sla, now, cal) : (t.sla ?? null),
+  }),
 });
 
 async function resolveRequester(me: Viewer & { orgId: string }, id?: string) {
@@ -249,7 +262,7 @@ export async function createTicket({ requesterId, ...input }: NewTicket, uploads
     return ticket;
   });
   await queueAttachmentChecks(ticket.id, null, ticket.attachments.map((a) => String(a._id)));
-  return toTicketDTO(ticket, me, await namesFor([ticket]));
+  return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
 export async function findVisibleTicket(id: string, me: Viewer) {
@@ -273,7 +286,7 @@ export async function getTicket(id: string) {
     return t ? { id: t.id as string, number: t.number, subject: t.subject, status: t.status } : null;
   };
   return {
-    ...toTicketDTO(ticket, me, await namesFor([ticket])),
+    ...toTicketDTO(ticket, me, await lookupsFor([ticket])),
     related: {
       mergedInto: ticket.mergedInto ? brief(ticket.mergedInto) : null,
       links: ticket.links.map(brief).filter(Boolean),
@@ -374,7 +387,7 @@ export async function changeStatus(id: string, to: TicketStatus) {
       { status: to },
     );
   });
-  return toTicketDTO(ticket, me, await namesFor([ticket]));
+  return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
 // Scheduled autoclose (6.6, ADR-022), in the ticket's org context. Closes
@@ -455,7 +468,7 @@ export async function assignTicket(id: string, assigneeId: string | null) {
       assigneeId,
     });
   });
-  return toTicketDTO(ticket, me, await namesFor([ticket]));
+  return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
 export interface TicketEdit {
@@ -496,7 +509,7 @@ export async function editTicket(id: string, edit: TicketEdit) {
     }
     return changes.length ? recordChanges(ticket, me, changes, $set) : ticket;
   });
-  return toTicketDTO(ticket, me, await namesFor([ticket]));
+  return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
 // All or nothing: messages move, tags combine, the source closes (through the
@@ -552,7 +565,7 @@ export async function mergeTickets(id: string, targetId: string) {
       { status: 'closed', mergedInto: targetId },
     );
   });
-  return toTicketDTO(source, me, await namesFor([source]));
+  return toTicketDTO(source, me, await lookupsFor([source]));
 }
 
 const linkChange = (other: TicketDoc): Change => ({
@@ -577,7 +590,7 @@ export async function linkTickets(id: string, otherId: string) {
       links: [...ticket.links, other._id],
     });
   });
-  return toTicketDTO(ticket, me, await namesFor([ticket]));
+  return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
 // Call inside a transaction: a removed member's open tickets go back to Unassigned.
@@ -634,6 +647,8 @@ export async function countTickets() {
     ) as Record<TicketStatus, number>),
     unassigned: openWith('none'),
     mine: openWith('me'),
+    // Staff only: open tickets with an SLA clock at risk / breached (each counted once).
+    ...(me.role !== 'customer' && (await countLiveSla())),
   };
 }
 
@@ -671,7 +686,7 @@ export async function listTickets({
     .limit(limit + 1);
   const items = found.slice(0, limit);
   const last = items.at(-1);
-  const names = await namesFor(items);
+  const names = await lookupsFor(items);
   return {
     items: items.map((t) => toTicketDTO(t, me, names)),
     nextCursor:

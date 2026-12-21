@@ -12,6 +12,7 @@ import { membersRouter } from './routes/members.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { orgRouter } from './routes/org.js';
 import { reportsRouter } from './routes/reports.js';
+import { slaRouter } from './routes/sla.js';
 import { ticketsRouter } from './routes/tickets.js';
 
 const app = express();
@@ -28,6 +29,7 @@ app.use('/api/v1/org', orgRouter);
 app.use('/api/v1/tickets', ticketsRouter);
 app.use('/api/v1/reports', reportsRouter);
 app.use('/api/v1/admin', adminRouter);
+app.use('/api/v1/sla', slaRouter);
 if (config.nodeEnv !== 'production') app.use('/api/v1/dev', devRouter);
 
 app.use(notFound);

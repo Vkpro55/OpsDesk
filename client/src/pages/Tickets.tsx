@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LiveBadge } from '../components/LiveBadge'
 import { PageHeader } from '../components/PageHeader'
+import { SlaBadge } from '../components/SlaBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -11,14 +12,13 @@ import { useStaffTickets, useTicketExport } from '../features/tickets/useTickets
 import { capitalize, timeAgo } from '../lib/format'
 import { cn } from '../lib/cn'
 
-// SLA numbers arrive in M7; until then they show "—".
 const STRIP: { label: string; value: (c: StatusCounts) => number | undefined; tone?: string }[] = [
   { label: 'Unassigned', value: (c) => c.unassigned },
   { label: 'Open', value: (c) => c.open },
   { label: 'In progress', value: (c) => c.in_progress },
   { label: 'Waiting on customer', value: (c) => c.waiting_on_customer },
-  { label: 'SLA at risk', value: () => undefined, tone: 'text-warn-fg' },
-  { label: 'Breached', value: () => undefined, tone: 'text-bad-fg' },
+  { label: 'SLA at risk', value: (c) => c.slaAtRisk, tone: 'text-warn-fg' },
+  { label: 'Breached', value: (c) => c.slaBreached, tone: 'text-bad-fg' },
 ]
 
 const PRIORITY_TONE: Record<Priority, string> = {
@@ -135,7 +135,9 @@ export function Tickets() {
                     <td className={cn(td, 'whitespace-nowrap', !t.assigneeName && 'text-fg-subtle')}>
                       {t.assigneeName ?? 'Unassigned'}
                     </td>
-                    <td className={cn(td, 'text-fg-subtle')}>—</td>
+                    <td className={cn(td, 'whitespace-nowrap')}>
+                      <SlaBadge sla={t.sla} />
+                    </td>
                     <td className={cn(td, 'whitespace-nowrap text-fg-subtle')}>{timeAgo(t.updatedAt)}</td>
                   </tr>
                 ))}

@@ -1,5 +1,5 @@
 import { type EventDoc, toEventDTO } from '../services/messages.js';
-import { namesFor, type TicketDoc, toTicketDTO } from '../services/tickets.js';
+import { lookupsFor, type TicketDoc, toTicketDTO } from '../services/tickets.js';
 import { logger } from '../utils/logger.js';
 import { socketServer } from '../jobs/emitter.js';
 import { agentsRoom, staffRoom, ticketRoom } from './rooms.js';
@@ -20,14 +20,14 @@ export interface SocketMessage {
 // replay both use this, so they can't drift apart.
 export async function ticketMessages(ticket: TicketDoc, events: EventDoc[]) {
   const ticketId = ticket.id as string;
-  const names = await namesFor(
+  const lookups = await lookupsFor(
     [ticket],
     events.map((e) => e.actorId),
   );
-  const nameOf = (id: unknown) => (id ? (names.get(String(id)) ?? null) : null);
+  const nameOf = (id: unknown) => (id ? (lookups.names.get(String(id)) ?? null) : null);
   const views = {
-    staff: toTicketDTO(ticket, STAFF, names),
-    customer: toTicketDTO(ticket, CUSTOMER, names),
+    staff: toTicketDTO(ticket, STAFF, lookups),
+    customer: toTicketDTO(ticket, CUSTOMER, lookups),
   };
   const build = (e: EventDoc, view: object): SocketMessage => {
     const base = { ticketId, seq: e.seq };

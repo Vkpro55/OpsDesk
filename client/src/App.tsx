@@ -10,6 +10,7 @@ import { MyTickets } from './pages/MyTickets'
 import { NewTicket } from './pages/NewTicket'
 import { Settings } from './pages/Settings'
 import { SignIn } from './pages/SignIn'
+import { Sla } from './pages/Sla'
 import { TicketDetail } from './pages/TicketDetail'
 import { Tickets } from './pages/Tickets'
 
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/members" element={<Members />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/jobs" element={<Jobs />} />
+        <Route path="/sla" element={<Sla />} />
       </Route>
       <Route element={<PortalLayout />}>
         <Route path="/portal" element={<MyTickets />} />

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { AttachmentList } from '../components/AttachmentList'
 import { FilePicker } from '../components/FilePicker'
 import { LiveBadge } from '../components/LiveBadge'
+import { SlaBars } from '../components/SlaBadge'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -16,6 +17,7 @@ import { usePresence, useTyping, useViewers } from '../features/presence/usePres
 import {
   findMentions,
   PRIORITIES,
+  priorityLabel,
   type RelateMode,
   staffThread,
   statusLabel,
@@ -406,7 +408,6 @@ interface SidebarProps {
   assignee: ReactNode
 }
 
-// SLA stays read-only until M7.
 function Sidebar({ ticket, categories, edit, busy, assignee }: SidebarProps) {
   const links = ticket.related?.links ?? []
   const categoryOptions = categories.includes(ticket.category) ? categories : [...categories, ticket.category]
@@ -415,6 +416,14 @@ function Sidebar({ ticket, categories, edit, busy, assignee }: SidebarProps) {
       <Section title="Requester">
         <span className="text-sm font-medium">{ticket.requesterName ?? 'Unknown'}</span>
       </Section>
+      {ticket.sla && (
+        <Section title={`SLA · ${priorityLabel(ticket.priority, 'staff')}`}>
+          <div className="flex flex-col gap-3">
+            <SlaBars sla={ticket.sla} />
+            <span className="text-xs text-fg-subtle">Business hours only. Pauses while waiting on customer.</span>
+          </div>
+        </Section>
+      )}
       <Section title="Details">
         {assignee}
         <SelectField
@@ -437,7 +446,6 @@ function Sidebar({ ticket, categories, edit, busy, assignee }: SidebarProps) {
           ))}
         </SelectField>
         <Tags tags={ticket.tags} edit={edit} busy={busy} />
-        <Field label="SLA" value="—" muted />
       </Section>
       <Section title="Linked tickets">
         {links.length === 0 && <span className="text-sm text-fg-subtle">None</span>}
