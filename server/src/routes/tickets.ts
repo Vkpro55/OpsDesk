@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { acceptFiles } from '../middleware/upload.js';
 import { idParams, objectId, validate } from '../middleware/validate.js';
 import { findAttachment, toUploads } from '../services/attachments.js';
@@ -110,17 +111,24 @@ const editBody = z
   .refine((b) => Object.keys(b).length > 0, 'Send at least one field to change.');
 
 const ticketsRouter = Router();
-ticketsRouter.use(auth, tenancy);
+ticketsRouter.use(auth, tenancy, rateLimit());
 
 // JSON, or multipart with the same fields plus up to 5 "files".
 ticketsRouter.post('/', acceptFiles, validate({ body: createBody }), async (req, res) => {
   res.status(201).json(await createTicket(req.body as NewTicket, toUploads(req.files as Express.Multer.File[])));
 });
 
-ticketsRouter.get('/', validate({ query: listQuery }), async (req, res) => {
-  // validate() has replaced req.query with listQuery's parsed output.
-  res.json(await listTickets(req.query as unknown as z.infer<typeof listQuery>));
-});
+// A text search costs far more than a list page.
+const searchLimit = rateLimit('expensive');
+ticketsRouter.get(
+  '/',
+  (req, res, next) => (req.query.q ? searchLimit(req, res, next) : next()),
+  validate({ query: listQuery }),
+  async (req, res) => {
+    // validate() has replaced req.query with listQuery's parsed output.
+    res.json(await listTickets(req.query as unknown as z.infer<typeof listQuery>));
+  },
+);
 
 ticketsRouter.get('/counts', async (_req, res) => {
   res.json(await countTickets());

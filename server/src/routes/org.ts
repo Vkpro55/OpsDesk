@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config/config.js';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import {
   AUTO_ASSIGN_MODES,
@@ -106,7 +107,7 @@ const settingsPatch = z
   .strict();
 
 const orgRouter = Router();
-orgRouter.use(auth, tenancy, rbac('manager'));
+orgRouter.use(auth, tenancy, rbac('manager'), rateLimit());
 
 orgRouter.get('/settings', async (_req, res) => {
   res.json(await getSettings());

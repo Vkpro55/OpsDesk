@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { idParams, objectId, validate } from '../middleware/validate.js';
 import { TICKET_STATUSES } from '../models/ticket.js';
 import { findReportFile, requestTicketExport, type ExportFilters } from '../services/reports.js';
@@ -15,9 +16,9 @@ const exportBody = z
   .strict();
 
 const reportsRouter = Router();
-reportsRouter.use(auth, tenancy, rbac('agent'));
+reportsRouter.use(auth, tenancy, rbac('agent'), rateLimit());
 
-reportsRouter.post('/tickets', validate({ body: exportBody }), async (req, res) => {
+reportsRouter.post('/tickets', rateLimit('expensive'), validate({ body: exportBody }), async (req, res) => {
   res.status(202).json(await requestTicketExport(req.body as ExportFilters));
 });
 

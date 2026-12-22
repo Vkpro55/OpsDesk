@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { QUEUES, type QueueName } from '../jobs/queues.js';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { discardJob, jobsOverview, retryJob } from '../services/jobs.js';
 
@@ -9,7 +10,7 @@ import { discardJob, jobsOverview, retryJob } from '../services/jobs.js';
 const jobParams = z.object({ queue: z.enum(QUEUES), id: z.string().regex(/^[\w-]{1,200}$/) });
 
 const adminRouter = Router();
-adminRouter.use(auth, tenancy, rbac('manager'));
+adminRouter.use(auth, tenancy, rbac('manager'), rateLimit());
 
 adminRouter.get('/jobs', async (_req, res) => {
   res.json(await jobsOverview());

@@ -18,6 +18,7 @@ import { ticketsRouter } from './routes/tickets.js';
 import { viewsRouter } from './routes/views.js';
 
 const app = express();
+app.set('trust proxy', config.trustProxy);
 app.use(requestContext);
 app.use(express.json());
 

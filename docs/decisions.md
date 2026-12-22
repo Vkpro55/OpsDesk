@@ -185,3 +185,9 @@ Key project decisions only. Max 60 words each. See decision-log skill.
   - Numbers can be up to 15 minutes old.
   - Edits to old tickets, such as a category change on a ticket created last week, show up only if the day is recomputed. Only yesterday and today are, so the backfill window doesn't repair old days.
   - A cache miss that finishes just after the job clears the cache stores the older numbers until the next run (`ponytail:` note).
+
+## ADR-034: Rate limits per user and per org in Redis; per IP for auth
+- Date: 2026-12-22 · Status: Accepted (ticket 10.1)
+- Decision: `middleware/rateLimit.ts` uses `rate-limiter-flexible` (`RateLimiterRedis`, 60 s windows). It sits after `tenancy` in every signed-in router. `rateLimit()` picks read (GET) or write by method; `rateLimit('expensive')` is added on top for search, analytics and exports, so those also use up read/write budget. Each request consumes from the user's and the org's limiter; either refusing gives `429 RATE_LIMITED` with `Retry-After`. Auth routes are limited per IP (`req.ip`, so `TRUST_PROXY` must be the number of proxies in front of the API, 1 behind nginx, or every client shares the proxy's address). Sockets: `typing:start` and `ticket:join` have per-socket in-memory limits (a socket lives on one server); extra events are dropped and acked `RATE_LIMITED`.
+- Alternatives: express-rate-limit with a Redis store (one key per limiter, so per user and per org need two middlewares and a store package); a hand-written INCR + EXPIRE counter (fine, but retry time and remaining points become our code).
+- Consequences: if Redis is down the limiter lets requests through and logs a warning (fail open). Limits are off in tests except `rateLimit.test.ts`, because every test file logs in from 127.0.0.1.

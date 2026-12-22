@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { idParams, validate } from '../middleware/validate.js';
 import { ROLES } from '../models/membership.js';
 import { createInvite, resendInvite } from '../services/invites.js';
@@ -14,11 +15,11 @@ const roleBody = z.object({ role });
 const membersRouter = Router();
 
 // Agents need names to @mention; defined before the manager-only guard below.
-membersRouter.get('/staff', auth, tenancy, rbac('agent'), async (_req, res) => {
+membersRouter.get('/staff', auth, tenancy, rbac('agent'), rateLimit(), async (_req, res) => {
   res.json(await listStaff());
 });
 
-membersRouter.use(auth, tenancy, rbac('manager'));
+membersRouter.use(auth, tenancy, rbac('manager'), rateLimit());
 
 membersRouter.get('/', async (_req, res) => {
   res.json(await listMembers());

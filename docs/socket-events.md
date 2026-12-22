@@ -46,7 +46,9 @@ C→S = client to server, S→C = server to client. The shapes in the Payload co
 | `notification:created` | S→C | `{ notification }` | `user:<userId>`: every tab of that user | – |
 | `attachment:updated` | S→C | `{ ticketId, messageId, attachmentId, status: 'ready' \| 'rejected' }` (`messageId` null for files sent with the description) | `ticket:<id>:agents` for files on internal notes, else `ticket:<id>`. Sent by the worker. No `seq`: it is not a ticket event and isn't replayed; a client that missed it sees the status on its next REST load | – |
 
-**Acks.** Every client→server event except `presence:away` and `presence:active` answers through an acknowledgement callback: `{ ok: true, ... }` or `{ error: { code, message } }`. Codes are as in REST: `VALIDATION_ERROR` (bad payload), `TICKET_NOT_FOUND`, `NOT_IN_TICKET`, `INTERNAL_ERROR`. Sending without a callback is allowed; the answer is dropped.
+**Acks.** Every client→server event except `presence:away` and `presence:active` answers through an acknowledgement callback: `{ ok: true, ... }` or `{ error: { code, message } }`. Codes are as in REST: `VALIDATION_ERROR` (bad payload), `TICKET_NOT_FOUND`, `NOT_IN_TICKET`, `RATE_LIMITED`, `INTERNAL_ERROR`. Sending without a callback is allowed; the answer is dropped.
+
+**Limits.** Per socket: `typing:start` 10 and `ticket:join` 20 per 10 s. Extra events are dropped without running, and their ack gets `RATE_LIMITED`.
 
 **When.** Ticket events (`message:created`, `note:created`, `ticket:updated`, `queue:updated`) and `notification:created` are sent only after the database transaction commits; a change that rolls back sends nothing. Each ticket event is one socket event carrying that event's `seq`.
 

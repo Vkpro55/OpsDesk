@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { acceptInvite, previewInvite } from '../services/invites.js';
 import { startSession } from './auth.js';
@@ -24,6 +25,7 @@ invitesRouter.get(
 
 invitesRouter.post(
   '/:token/accept',
+  rateLimit('auth'),
   validate({ params: tokenParams, body: acceptBody }),
   async (req, res) => {
     const result = await acceptInvite(req.params.token as string, req.body);

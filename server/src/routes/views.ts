@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { auth, rbac, tenancy } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { idParams, validate } from '../middleware/validate.js';
 import { countFiltered } from '../services/tickets.js';
 import { createView, deleteView, listViews, toViewDTO } from '../services/views.js';
@@ -18,7 +19,7 @@ const viewBody = z
 
 // Saved views of the ticket queue, staff only.
 const viewsRouter = Router();
-viewsRouter.use(auth, tenancy, rbac('agent'));
+viewsRouter.use(auth, tenancy, rbac('agent'), rateLimit());
 
 // Each view with how many tickets match it now.
 viewsRouter.get('/', async (_req, res) => {

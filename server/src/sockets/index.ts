@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import { createAdapter } from '@socket.io/redis-adapter';
 import type { Redis } from 'ioredis';
+import { RateLimiterMemory } from 'rate-limiter-flexible';
 import { type DefaultEventsMap, Server } from 'socket.io';
 import { config } from '../config/config.js';
 import { asyncLocalStorage } from '../middleware/requestContext.js';
@@ -15,6 +16,12 @@ export let io:
   | undefined;
 let pubsub: Redis[] = [];
 
+// Per socket and event, in this server's memory: a socket lives on one server.
+const socketLimits: Record<string, RateLimiterMemory> = {
+  'typing:start': new RateLimiterMemory({ points: 10, duration: 10 }),
+  'ticket:join': new RateLimiterMemory({ points: 20, duration: 10 }),
+};
+
 export function attachSockets(httpServer: HttpServer) {
   const pub = redis.duplicate({ enableOfflineQueue: true });
   const sub = pub.duplicate();
@@ -26,9 +33,17 @@ export function attachSockets(httpServer: HttpServer) {
   });
   io.use(socketAuth);
   io.on('connection', (socket) => {
-    socket.use((_event, next) =>
-      asyncLocalStorage.run({ requestId: randomUUID(), ...socket.data }, next),
-    );
+    socket.use(([event, ...args], next) => {
+      if (!(event in socketLimits)) return asyncLocalStorage.run({ requestId: randomUUID(), ...socket.data }, next);
+      // Over the limit: the event is dropped, and its ack (if any) says why.
+      socketLimits[event].consume(socket.id).then(
+        () => asyncLocalStorage.run({ requestId: randomUUID(), ...socket.data }, next),
+        () => {
+          const ack = args.at(-1);
+          if (typeof ack === 'function') ack({ error: { code: 'RATE_LIMITED', message: 'Too many events.' } });
+        },
+      );
+    });
     registerRooms(socket, registerPresence(socket));
   });
   return io;

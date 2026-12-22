@@ -13,6 +13,7 @@ export const config: Readonly<{
   redisPort: number;
   googleClientId: string;
   uploadDir: string;
+  trustProxy: number;
 }> = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -28,4 +29,6 @@ export const config: Readonly<{
     (process.env.NODE_ENV === 'test'
       ? join(tmpdir(), `opsdesk-test-uploads-${process.env.VITEST_POOL_ID ?? 0}`)
       : 'uploads'),
+  // Proxies in front of the API (nginx = 1), so req.ip is the client's address, not the proxy's.
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
 };

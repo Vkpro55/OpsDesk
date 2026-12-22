@@ -3,6 +3,17 @@
 Base path `/api/v1`. JSON in and out. Errors: `{ error: { code, message, details?, requestId } }`.
 Auth: `Authorization: Bearer <accessToken>`. "Session" responses return `{ user, org, accessToken }` and set the `rt` refresh cookie.
 
+**Rate limits** (per minute, counted in Redis across servers). Each request counts against both the user's and the org's limit; `auth` counts per IP.
+
+| Tier | Routes | Per user | Per org |
+|---|---|---|---|
+| read | every signed-in GET | 300 | 3,000 |
+| write | every signed-in POST/PATCH/DELETE | 60 | 600 |
+| expensive | `GET /tickets?q=` (search), `GET /analytics`, `POST /reports/tickets`; counted on top of read or write | 20 | 100 |
+| auth | `POST /auth/signup`, `/auth/login`, `/auth/google`, `/auth/refresh`, `/invites/:token/accept` | 10 per IP | – |
+
+Every limited response carries `RateLimit-Remaining` (the lower of the user's and the org's). Over the limit: `429 RATE_LIMITED` with `Retry-After` (seconds).
+
 ## Health
 | Method | Path | Auth | Notes |
 |---|---|---|---|

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { rateLimit } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { googleAuth, login, signup } from '../services/auth.js';
 import {
@@ -64,16 +65,16 @@ export async function startSession(
 
 const authRouter = Router();
 
-authRouter.post('/signup', validate({ body: signupBody }), async (req, res) => {
+authRouter.post('/signup', rateLimit('auth'), validate({ body: signupBody }), async (req, res) => {
   await startSession(res, 201, await signup(req.body));
 });
 
-authRouter.post('/login', validate({ body: loginBody }), async (req, res) => {
+authRouter.post('/login', rateLimit('auth'), validate({ body: loginBody }), async (req, res) => {
   const { email, password, orgSlug } = req.body;
   await startSession(res, 200, await login(email, password, orgSlug));
 });
 
-authRouter.post('/google', validate({ body: googleBody }), async (req, res) => {
+authRouter.post('/google', rateLimit('auth'), validate({ body: googleBody }), async (req, res) => {
   const { idToken, orgName } = req.body;
   await startSession(
     res,
@@ -82,7 +83,7 @@ authRouter.post('/google', validate({ body: googleBody }), async (req, res) => {
   );
 });
 
-authRouter.post('/refresh', async (req, res) => {
+authRouter.post('/refresh', rateLimit('auth'), async (req, res) => {
   const token = readRefreshCookie(req);
   if (!token)
     throw new AppError('INVALID_REFRESH_TOKEN', 401, 'Please sign in again');
