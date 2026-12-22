@@ -11,7 +11,6 @@ export interface NavGroup {
   items: NavItem[]
 }
 
-// Only pages that exist.
 const NAV: NavGroup[] = [
   { name: 'Support', items: [{ label: 'Tickets', to: '/tickets', minRole: 'agent' }] },
   {
@@ -38,6 +37,5 @@ export const navFor = (role: Role): NavGroup[] =>
 
 const matches = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`)
 
-// Convenience only: the server's rbac is the real lock.
 export const canOpen = (role: Role, pathname: string) =>
   NAV.every((group) => group.items.every((item) => !matches(pathname, item.to) || atLeast(role, item.minRole)))

@@ -37,7 +37,6 @@ const createBody = z
   })
   .strict();
 
-// Comma-separated list, e.g. ?status=open,in_progress.
 const csv = <T extends z.ZodType<unknown, string>>(item: T) =>
   z
     .string()
@@ -49,8 +48,6 @@ const instant = z.iso
   .transform((s) => new Date(s))
   .optional();
 
-// List filters. The parsed object is the only input to the Mongo query (no req.query pass-through).
-// Saved views store the same keys as strings.
 export const ticketFilterQuery = z
   .object({
     status: csv(z.enum(TICKET_STATUSES)),
@@ -68,7 +65,6 @@ export const ticketFilterQuery = z
 
 const listQuery = ticketFilterQuery
   .extend({
-    // updatedAt-ms_id for sort=updated; a plain offset for sort=relevance.
     cursor: z
       .string()
       .regex(/^(\d{1,15}_[0-9a-f]{24}|\d{1,4})$/i, 'Invalid cursor.')
@@ -82,7 +78,7 @@ const messageBody = z
   .object({
     body: z.string().trim().min(1).max(10_000),
     visibility: z.enum(VISIBILITIES).default('public'),
-    // A multipart form sends one mention as a plain string.
+    // Multipart sends a single mention as a string.
     mentions: z
       .preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(objectId).max(20))
       .default([]),
@@ -113,19 +109,17 @@ const editBody = z
 const ticketsRouter = Router();
 ticketsRouter.use(auth, tenancy, rateLimit());
 
-// JSON, or multipart with the same fields plus up to 5 "files".
 ticketsRouter.post('/', acceptFiles, validate({ body: createBody }), async (req, res) => {
   res.status(201).json(await createTicket(req.body as NewTicket, toUploads(req.files as Express.Multer.File[])));
 });
 
-// A text search costs far more than a list page.
 const searchLimit = rateLimit('expensive');
 ticketsRouter.get(
   '/',
   (req, res, next) => (req.query.q ? searchLimit(req, res, next) : next()),
   validate({ query: listQuery }),
   async (req, res) => {
-    // validate() has replaced req.query with listQuery's parsed output.
+    // validate() replaced req.query with the parsed query.
     res.json(await listTickets(req.query as unknown as z.infer<typeof listQuery>));
   },
 );
@@ -177,7 +171,6 @@ ticketsRouter.get(
   validate({ params: z.object({ id: objectId, attachmentId: objectId }) }),
   async (req, res) => {
     const file = await findAttachment(req.params.id as string, req.params.attachmentId as string);
-    // Always a download, never rendered in our origin; no sniffing past the checked type.
     res.attachment(file.name);
     res.type(file.contentType);
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });

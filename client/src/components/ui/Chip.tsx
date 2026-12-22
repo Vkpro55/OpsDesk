@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-// A removable pill: settings categories, ticket tags.
 export function Chip({ label, onRemove, disabled, children }: { label: string; onRemove: () => void; disabled?: boolean; children?: ReactNode }) {
   return (
     <li className="flex h-8 items-center gap-1 rounded-full bg-neutral-bg pr-1 pl-3 text-label text-neutral-fg">

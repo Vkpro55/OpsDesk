@@ -1,5 +1,5 @@
 import { useActionState, useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useOnReconnect, useSocketEvent, useTicketChannel } from '../../hooks/useSocket'
 import { ApiError, del, get, patch, post } from '../../lib/api'
 import { toFormErrors } from '../../lib/formErrors'
@@ -46,9 +46,7 @@ const useCounts = () => {
   return [counts, refresh] as const
 }
 
-// Previous/Next keep a stack of cursors: the top one is the page on screen.
-// queue:updated moves changed tickets in place; `fresh` marks rows that arrived live.
-// Saved views come with their counts; both refresh with the counts.
+// The cursor stack lives in history state, so Back restores the page.
 export function useStaffTickets(filters: Filters) {
   const [counts, refreshCounts] = useCounts()
   const [views, setViews] = useState<View[]>()
@@ -58,9 +56,11 @@ export function useStaffTickets(filters: Filters) {
   useEffect(refreshViews, [refreshViews])
   const meId = useSession().session!.user.id
   const url = queueUrl(filters)
-  const [cursors, setCursors] = useState<{ url: string; stack: (string | undefined)[] }>({ url, stack: [undefined] })
-  const stack = cursors.url === url ? cursors.stack : [undefined]
-  const cursor = stack.at(-1)
+  const navigate = useNavigate()
+  const location = useLocation()
+  const stack: (string | null)[] = (location.state as { pages?: (string | null)[] } | null)?.pages ?? [null]
+  const cursor = stack.at(-1) ?? undefined
+  const showPages = (pages: (string | null)[]) => navigate({ search: location.search }, { state: { pages } })
   const key = `${url}|${cursor ?? ''}`
   const [page, setPage] = useState<{ key: string; fresh?: string[] } & (TicketPage | { error: true })>()
 
@@ -76,7 +76,7 @@ export function useStaffTickets(filters: Filters) {
     refreshViews()
   })
 
-  // Bumped after a reconnect, to refetch what queue events were missed.
+  // Bumped on reconnect to refetch.
   const [version, setVersion] = useState(0)
   useOnReconnect(() => {
     setVersion((v) => v + 1)
@@ -105,8 +105,8 @@ export function useStaffTickets(filters: Filters) {
     refreshViews,
     page: current,
     pageNumber: stack.length,
-    next: nextCursor ? () => setCursors({ url, stack: [...stack, nextCursor] }) : undefined,
-    previous: stack.length > 1 ? () => setCursors({ url, stack: stack.slice(0, -1) }) : undefined,
+    next: nextCursor ? () => showPages([...stack, nextCursor]) : undefined,
+    previous: stack.length > 1 ? () => showPages(stack.slice(0, -1)) : undefined,
   }
 }
 
@@ -115,7 +115,6 @@ export interface SaveViewState {
   saved?: View
 }
 
-// "+ Save view": the current filters under a name.
 export function useSaveView(filters: Filters, onSaved: () => void) {
   return useActionState(async (_prev: SaveViewState, form: FormData): Promise<SaveViewState> => {
     try {
@@ -132,7 +131,6 @@ export const deleteView = (id: string) => del(`/views/${id}`)
 
 type PageState = { tab: PortalTab } & ({ items: Ticket[]; nextCursor: string | null } | { error: true })
 
-// No cache library yet: switching tabs refetches.
 export function useMyTickets(tab: PortalTab) {
   const [counts, refreshCounts] = useCounts()
   const [page, setPage] = useState<PageState>()
@@ -172,7 +170,6 @@ export function useMyTickets(tab: PortalTab) {
   return { counts, page: current, loadingMore, loadMore }
 }
 
-// Export CSV on the queue: the job runs in the background; the bell brings the file.
 export function useTicketExport() {
   const [state, setState] = useState<'idle' | 'sending' | 'started' | 'failed'>('idle')
   const start = (query: TicketQuery) => {
@@ -200,8 +197,7 @@ type TicketState =
   | { status: 'notFound' }
   | { status: 'error' }
 
-// Live: socket events apply on top of the REST state by seq (applyLiveEvent).
-// The ref holds the latest state for socket handlers, which run outside render.
+// Ref: socket handlers need the latest state.
 export function useTicket(id: string) {
   const [state, setState] = useState<TicketState>({ status: 'loading' })
   const latest = useRef(state)
@@ -218,7 +214,7 @@ export function useTicket(id: string) {
       Promise.all([get<Ticket>(`/tickets/${id}`), get<{ items: ThreadItem[] }>(`/tickets/${id}/messages`)]).then(
         ([ticket, { items }]) => {
           const cur = latest.current
-          // A socket event already moved us past this response: keep the newer state.
+          // A socket event got here first: keep it.
           if (cur.status === 'ready' && cur.ticket.id === ticket.id && cur.ticket.seq > ticket.seq) return
           show({ status: 'ready', ticket, items })
         },
@@ -231,7 +227,6 @@ export function useTicket(id: string) {
     reload()
   }, [reload])
 
-  // How many updates the last reconnect caught up on, for the "Reconnected" pill.
   const [missed, setMissed] = useState(0)
   const ready = () => {
     const cur = latest.current
@@ -271,7 +266,7 @@ export function useTicket(id: string) {
     return result
   }, emptyReply)
 
-  // Returns the error message, if any, for callers that show it in place (the merge dialog).
+  // Returns the error for the merge dialog.
   async function run(change: () => Promise<unknown>) {
     setBusy(true)
     setActionError(undefined)
@@ -330,7 +325,6 @@ export interface StaffMember {
   name: string
 }
 
-// Active staff: managers pick assignees from it, everyone @mentions from it.
 export function useStaff() {
   const [staff, setStaff] = useState<StaffMember[]>([])
   useEffect(() => {

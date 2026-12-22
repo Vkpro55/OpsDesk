@@ -6,7 +6,6 @@ import { idParams, objectId, validate } from '../middleware/validate.js';
 import { TICKET_STATUSES } from '../models/ticket.js';
 import { findReportFile, requestTicketExport, type ExportFilters } from '../services/reports.js';
 
-// The ticket list's filters, as the queue screen sends them.
 const exportBody = z
   .object({
     status: z.array(z.enum(TICKET_STATUSES)).max(TICKET_STATUSES.length).optional(),

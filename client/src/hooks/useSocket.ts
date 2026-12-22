@@ -13,7 +13,7 @@ const subscribe = (onChange: () => void) => {
 
 export const useSocketConnected = () => useSyncExternalStore(subscribe, () => getSocket().connected)
 
-// Calls the latest handler, so callers can pass an inline function.
+// Latest handler: callers pass inline functions.
 function useLatest<T>(value: T) {
   const ref = useRef(value)
   useEffect(() => {
@@ -34,7 +34,6 @@ export function useSocketEvent<T>(event: string, handler: (payload: T) => void) 
   }, [event, latest])
 }
 
-// Runs fn when the socket comes back after being down (not on the first connect).
 function onReconnect(s: ReturnType<typeof getSocket>, fn: (reconnected: boolean) => void) {
   let wasDown = false
   const down = () => {
@@ -52,13 +51,11 @@ function onReconnect(s: ReturnType<typeof getSocket>, fn: (reconnected: boolean)
   }
 }
 
-// Lists are cheap to reload and complex to replay: refetch them after a reconnect.
 export function useOnReconnect(fn: () => void) {
   const latest = useLatest(fn)
   useEffect(() => onReconnect(getSocket(), (reconnected) => reconnected && latest.current()), [latest])
 }
 
-// Every connect, including the first one if the socket wasn't up at mount.
 export function useOnConnect(fn: () => void) {
   const latest = useLatest(fn)
   useEffect(() => onReconnect(getSocket(), () => latest.current()), [latest])
@@ -66,8 +63,6 @@ export function useOnConnect(fn: () => void) {
 
 export const emit = (event: string, payload?: unknown) => getSocket().emit(event, payload)
 
-// Client → server events answer through an ack: { ok: true, ... } or { error }.
-// Rejects after 10s (or when offline long enough); callers retry on connect.
 export const request = <T>(event: string, payload: unknown = {}) =>
   getSocket().timeout(10_000).emitWithAck(event, payload) as Promise<T>
 
@@ -76,16 +71,11 @@ export const isConnected = () => getSocket().connected
 const TICKET_EVENTS = ['message:created', 'note:created', 'ticket:updated']
 
 interface ChannelHandlers<E, A> {
-  // The seq the screen shows, or undefined while it's still loading.
   lastSeq: () => number | undefined
   onEvent: (payload: E) => void
-  // The join acknowledgement after a resync; `reconnected` = the socket had dropped.
   onReplay: (ack: A, reconnected: boolean) => void
 }
 
-// In the ticket's rooms while mounted. Rooms don't survive a dropped
-// connection, so every connect joins again with lastSeq and the server replays
-// what was missed. Returns resync(), for a gap in live events.
 export function useTicketChannel<E extends { ticketId: string }, A>(ticketId: string, handlers: ChannelHandlers<E, A>) {
   const latest = useLatest(handlers)
 

@@ -4,12 +4,9 @@ interface Props {
   label: string
   button: ReactNode
   buttonClassName?: string
-  // Gets close(), for forms that apply and dismiss.
   children: (close: () => void) => ReactNode
 }
 
-// A button that opens a native popover just below it: the browser handles
-// Escape, clicking outside and the top layer.
 export function Dropdown({ label, button, buttonClassName, children }: Props) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)

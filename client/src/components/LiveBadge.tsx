@@ -1,8 +1,6 @@
 import { useSocketConnected } from '../hooks/useSocket'
 import { cn } from '../lib/cn'
 
-// Green while the socket is up, so the person knows the screen updates by
-// itself. After a reconnect that caught up on missed updates, it says so.
 export function LiveBadge({ missed = 0 }: { missed?: number }) {
   const connected = useSocketConnected()
   const text = !connected

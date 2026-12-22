@@ -20,7 +20,7 @@ export function StaffLayout() {
   return <Shell session={session} />
 }
 
-// Split out so socket hooks only run once the checks above passed.
+// Separate: socket hooks only after the checks.
 function Shell({ session }: { session: Session }) {
   const presenceOf = usePresence()
   return (

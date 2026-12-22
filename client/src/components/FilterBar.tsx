@@ -31,8 +31,6 @@ const without = (f: Filters, keys: FilterKey[]) =>
 
 const check = 'flex min-h-10 items-center gap-2 text-sm'
 
-// Filter chips: a set filter shows its value and ×; an unset one is a dashed "Label ▾".
-// Each opens a small form; applying it rewrites that filter in the URL.
 export function FilterBar({ filters, onChange, staff, categories, meId }: Props) {
   const names = new Map(staff.map((s) => [s.userId, s.name]))
   const set = (keys: FilterKey[], values: Filters) => {
@@ -47,7 +45,7 @@ export function FilterBar({ filters, onChange, staff, categories, meId }: Props)
       close()
     }
     const csv = (form: FormData, name: string) => form.getAll(name).map(String).join(',')
-    // Remount when the URL changes, so defaults show the current value.
+    // Remount so defaults follow the URL.
     const formKey = JSON.stringify(filters)
     switch (key) {
       case 'status':

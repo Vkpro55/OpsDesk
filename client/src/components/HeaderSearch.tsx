@@ -2,15 +2,13 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { filtersFrom, pageSearch } from '../features/tickets/filters'
 
-// Search in the staff header. Typing waits 300 ms, then sets ?q= on the ticket
-// queue (keeping its other filters); from another page it opens the queue.
 export function HeaderSearch() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const onQueue = pathname === '/tickets'
   const urlQ = onQueue ? (new URLSearchParams(search).get('q') ?? '') : ''
   const [value, setValue] = useState(urlQ)
-  // Follow the URL when something else changes it (a tab, Clear all, Back).
+  // Follow URL changes from tabs or Back.
   const [seen, setSeen] = useState(urlQ)
   if (urlQ !== seen) {
     setSeen(urlQ)

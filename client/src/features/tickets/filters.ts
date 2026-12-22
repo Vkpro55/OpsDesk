@@ -1,29 +1,22 @@
 import { capitalize, shortDate } from '../../lib/format'
 import { PORTAL_TABS, PRIORITIES, statusLabel, type Priority, type Status, type StatusCounts, type Ticket } from './tickets'
 
-// The queue's filters are GET /tickets query parameters, kept in the page URL as
-// they are: a refresh keeps them, Back works, a link can be shared, and a saved
-// view stores the same object.
 export const FILTER_KEYS = ['status', 'priority', 'assignee', 'category', 'tags', 'createdFrom', 'createdTo', 'slaState', 'q'] as const
 export type FilterKey = (typeof FILTER_KEYS)[number]
 export type Filters = Partial<Record<FilterKey, string>>
 
-// Known keys with a value; anything else in the URL is ignored.
 export const filtersFrom = (params: URLSearchParams): Filters =>
   Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : [])))
 
 export const list = (value?: string) => (value ? value.split(',') : [])
 
-// Same filters whatever the order of keys or of list items.
 const canonical = (f: Filters) =>
   JSON.stringify(FILTER_KEYS.map((k) => (f[k] ? list(f[k]).sort().join(',') : '')))
 export const sameFilters = (a: Filters, b: Filters) => canonical(a) === canonical(b)
 
-// The page's own query string. No filters at all is "?all", because a bare
-// /tickets opens the default view (All open).
+// "?all": a bare /tickets means All open.
 export const pageSearch = (f: Filters) => (Object.keys(f).length ? `?${new URLSearchParams(f)}` : '?all')
 
-// With search text, best match first; the server's cursor works for either order.
 export const queueUrl = (f: Filters, cursor?: string) =>
   `/tickets?${new URLSearchParams({ ...f, ...(cursor && { cursor }) })}`
 
@@ -36,7 +29,6 @@ export interface View {
   count: number | null | undefined
 }
 
-// Built-in views are fixed filter objects, not rows on the server.
 export const builtInViews = (c?: StatusCounts): View[] => [
   { id: 'mine', name: 'My open', filters: { status: OPEN, assignee: 'me' }, count: c?.mine },
   { id: 'unassigned', name: 'Unassigned', filters: { status: OPEN, assignee: 'none' }, count: c?.unassigned },
@@ -50,8 +42,7 @@ export const builtInViews = (c?: StatusCounts): View[] => [
 ]
 export const DEFAULT_FILTERS: Filters = { status: OPEN }
 
-// <input type="date"> value (the user's own day) ↔ the instant the server filters on.
-// createdTo is exclusive, so "to 19 Dec" is sent as the start of 20 Dec.
+// createdTo is exclusive: send the next day.
 export const dayStart = (day: string, plusDays = 0) => {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(y!, m! - 1, d! + plusDays).toISOString()
@@ -66,7 +57,7 @@ export const dayOf = (iso: string, minusDays = 0) => {
 const running = (t: Ticket, state: 'at_risk' | 'breached') =>
   [t.sla?.firstResponse, t.sla?.resolution].some((c) => c?.state === state && !c.metAt)
 
-// Does a live-updated ticket belong in this list? null = can't tell here (search text).
+// null: search text, can't tell here.
 export function matchesFilters(t: Ticket, f: Filters, meId: string): boolean | null {
   if (f.q) return null
   const open = (PORTAL_TABS.open as readonly Status[]).includes(t.status)
@@ -85,7 +76,6 @@ export function matchesFilters(t: Ticket, f: Filters, meId: string): boolean | n
   )
 }
 
-// The chip's text when its filter is set, e.g. "Status: Open, In progress".
 export function chipText(key: FilterKey, f: Filters, names: Map<string, string>, meId: string): string | null {
   const v = f[key]
   switch (key) {

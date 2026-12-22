@@ -7,7 +7,6 @@ import { countFiltered } from '../services/tickets.js';
 import { createView, deleteView, listViews, toViewDTO } from '../services/views.js';
 import { ticketFilterQuery } from './tickets.js';
 
-// The same strings the list takes in its query string; checked with the list's own schema.
 const viewBody = z
   .object({
     name: z.string().trim().min(1).max(40),
@@ -17,11 +16,9 @@ const viewBody = z
   })
   .strict();
 
-// Saved views of the ticket queue, staff only.
 const viewsRouter = Router();
 viewsRouter.use(auth, tenancy, rbac('agent'), rateLimit());
 
-// Each view with how many tickets match it now.
 viewsRouter.get('/', async (_req, res) => {
   const views = await listViews();
   const items = await Promise.all(

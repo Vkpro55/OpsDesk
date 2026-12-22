@@ -9,7 +9,6 @@ const TONE: Record<Status, string> = {
   closed: 'bg-neutral-bg text-neutral-fg',
 }
 
-// "Waiting on you" is amber for the customer (their move); staff see it neutral, as in the designs.
 const tone = (status: Status, audience: Audience) =>
   audience === 'customer' && status === 'waiting_on_customer' ? 'bg-warn-bg text-warn-fg' : TONE[status]
 

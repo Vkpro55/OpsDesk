@@ -8,7 +8,6 @@ const MAX_VIEWS = 20;
 type ViewDoc = InstanceType<typeof SavedView>;
 export const toViewDTO = (v: ViewDoc) => ({ id: v.id as string, name: v.name, filters: Object.fromEntries(v.filters) });
 
-// Views belong to one user: every query adds userId: me on top of the tenant filter.
 export const listViews = () => SavedView.find({ userId: viewer().userId }).sort({ createdAt: 1 });
 
 export async function createView(name: string, filters: Record<string, string>) {

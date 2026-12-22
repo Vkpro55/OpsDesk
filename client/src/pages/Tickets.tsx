@@ -35,7 +35,6 @@ const PRIORITY_TONE: Record<Priority, string> = {
 const th = 'border-b border-border p-3 text-left text-xs font-medium text-fg-subtle'
 const td = 'border-b border-border p-3'
 
-// Filters live in the URL. A bare /tickets opens All open; "?all" means no filters.
 export function Tickets() {
   const [params] = useSearchParams()
   if (!params.size) return <Navigate to={pageSearch(DEFAULT_FILTERS)} replace />
