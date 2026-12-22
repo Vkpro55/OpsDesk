@@ -3,5 +3,6 @@ dist/
 logs/
 .env*
 !.env.example
+server.env
 *.tsbuildinfo
 server/uploads/

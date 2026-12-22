@@ -15,6 +15,7 @@ export const config: Readonly<{
   uploadDir: string;
   trustProxy: number;
   sentryDsn: string;
+  sentryEnvironment: string;
 }> = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -36,4 +37,6 @@ export const config: Readonly<{
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   // Error tracking is off without it.
   sentryDsn: process.env.SENTRY_DSN ?? '',
+  // The dev and production stacks both run NODE_ENV=production; this tells their events apart.
+  sentryEnvironment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV ?? 'development',
 };

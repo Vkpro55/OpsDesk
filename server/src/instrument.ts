@@ -9,7 +9,7 @@ import { scrubEvent } from './utils/sentry.js';
 if (config.sentryDsn) {
   Sentry.init({
     dsn: config.sentryDsn,
-    environment: config.nodeEnv,
+    environment: config.sentryEnvironment,
     beforeSend: scrubEvent,
     // Our error handler reports instead (captureError): it knows a ZodError or a
     // 4xx AppError is expected, and it tags the event with requestId and orgId.

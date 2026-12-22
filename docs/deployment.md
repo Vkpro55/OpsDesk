@@ -15,20 +15,44 @@ How OpsDesk runs in production, how a change gets there, and how it is watched. 
 The API and the worker share `UPLOAD_DIR` (attachments and exports, ADR-021) through the `uploads` named volume, mounted at `/app/uploads` in both. The image creates that folder owned by `node` (the user the app runs as), and a new volume takes that ownership. Back it up with the database: it holds every attachment.
 
 ## Environments
-| | Local development | Production |
-|---|---|---|
-| Runs | `docker compose up -d mongo mongo-init redis`, then `npm run dev` (server, client) and `npm run worker` | docker-compose.yml on EC2 |
-| Database | `opsdesk` on the local replica set; tests use their own `opsdesk_test_*` databases | `opsdesk` on the EC2 replica set |
-| Data | `npm run seed` (wipes the database; 3 orgs, every role) | real data; the seed refuses `NODE_ENV=production` without `--force` |
-| `NODE_ENV` | `development` (pretty logs, `/api/v1/dev` routes mounted) | `production` (JSON logs, no dev routes) |
+| | Local development | Dev (deployed) | Production |
+|---|---|---|---|
+| Deployed from | – | push to `develop` | push to `main` |
+| Runs | `docker compose up -d mongo mongo-init redis`, then `npm run dev` (server, client) and `npm run worker` | docker-compose.yml in `~/opsdesk-dev` on EC2, images `:dev` | docker-compose.yml in `~/opsdesk` on EC2, images `:latest` |
+| Database, Redis, uploads | `opsdesk` on the local replica set; tests use their own `opsdesk_test_*` databases | own Mongo, Redis and volumes (compose project `opsdesk-dev`) | own Mongo, Redis and volumes (compose project `opsdesk`) |
+| Host ports (API, client, Mongo, Redis) | 4000, 5173, 27017, 6379 | 4001, 3001, 27018, 6380 | 4000, 3000, 27017, 6379 |
+| Data | `npm run seed` (wipes the database; 3 orgs, every role) | seed data, from a checkout through an SSH tunnel (the image has no seed script): `ssh -N -L 27018:localhost:27018 -L 6380:localhost:6380 <ec2>`, then in `server/`: `MONGO_URL='mongodb://admin:password123@localhost:27018/opsdesk?authSource=admin&directConnection=true' REDIS_PORT=6380 npm run seed` | real data; the seed refuses `NODE_ENV=production` without `--force` |
+| `NODE_ENV` | `development` (pretty logs, `/api/v1/dev` routes mounted) | `production`, so dev runs the real build | `production` (JSON logs, no dev routes) |
+| `SENTRY_ENVIRONMENT` | `development` | `dev` | `production` |
 
-A separate dev/staging deployment with its own database and URL (guide step 11.3) is not set up yet.
+Both deployed stacks run from the same docker-compose.yml on the same EC2 host. Its defaults are production; the dev folder overrides them in a `.env` that Compose reads for `${...}` values. Each stack's secrets and URLs go in a `server.env` next to it (optional; loaded into the API and the worker; see Configuration).
+
+Setting up dev on EC2, once:
+```sh
+mkdir ~/opsdesk-dev && cd ~/opsdesk-dev
+cp ~/opsdesk/docker-compose.yml .
+cat > .env <<EOF
+TAG=dev
+NAME_PREFIX=dev-
+API_PORT=4001
+CLIENT_PORT=3001
+MONGO_HOST_PORT=27018
+REDIS_HOST_PORT=6380
+EOF
+cat > server.env <<EOF
+CLIENT_URL=https://<dev domain>
+JWT_SECRET=<a long random value, not the production one>
+TRUST_PROXY=1
+SENTRY_ENVIRONMENT=dev
+EOF
+```
+Then point the dev domain in nginx at ports 3001 (client) and 4001 (`/api`, `/socket.io/`), and push `develop`. Needs Docker Compose 2.24 or newer (`env_file` with `required: false`). CI does not copy docker-compose.yml: after changing it, copy it to both folders.
 
 ## CI/CD (`.github/workflows/ci-cd.yaml`)
-On every push to `main` (one run at a time):
+On every push to `main` (production) or `develop` (dev); one run at a time per branch:
 1. **lint** and **test** (in parallel): ESLint and `tsc`; then `npm test` for the server and the client. The test job runs Redis as a service container and starts MongoDB 8.2 as a single-node replica set in a step (transactions need one, and a service container cannot pass `--replSet`).
-2. **build-server**, **build-client**: build both Docker images and push them to Docker Hub as `:latest` and `:<commit sha>`.
-3. **deploy**: SSH to EC2, `docker compose pull`, `docker compose up -d`, `docker image prune -f`.
+2. **build-server**, **build-client**: build both Docker images and push them to Docker Hub as `:latest` (main) or `:dev` (develop), and `:<commit sha>`.
+3. **deploy**: SSH to EC2, `cd ~/opsdesk` (main) or `~/opsdesk-dev` (develop), `docker compose pull`, `docker compose up -d`, `docker image prune -f`.
 
 A failed step stops the run, so a lint error, type error or failing test never deploys. To roll back, deploy an earlier `:<sha>` tag.
 
@@ -47,6 +71,7 @@ Server (environment of the API and the worker; defaults in `server/src/config/co
 | `UPLOAD_DIR` | attachments and CSV exports; shared by API and worker | `uploads` |
 | `TRUST_PROXY` | proxies in front of the API; **1 behind nginx**, or every client shares nginx's IP for rate limits | 0 |
 | `SENTRY_DSN` | error tracking; unset = off | – |
+| `SENTRY_ENVIRONMENT` | Sentry environment tag; `dev` on the dev stack, which also runs `NODE_ENV=production` | `NODE_ENV` |
 
 Client (read at **build** time, so they must be present where the image is built): `VITE_GOOGLE_CLIENT_ID` (unset hides the Google button), `VITE_SENTRY_DSN` (unset = no error tracking), and `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` to upload source maps.
 

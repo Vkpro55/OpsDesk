@@ -1,10 +1,12 @@
+# One file, two stacks on the same host: production in ~/opsdesk, dev in ~/opsdesk-dev.
+# The dev folder has a .env (TAG, NAME_PREFIX, ports; docs/deployment.md) and the defaults below are production.
 services:
   mongo:
     image: mongo:latest
-    container_name: mongodb_node
+    container_name: ${NAME_PREFIX:-}mongodb_node
     restart: always
     ports:
-      - "27017:27017"
+      - "${MONGO_HOST_PORT:-27017}:27017"
     environment: 
       MONGO_INITDB_ROOT_USERNAME: admin
       MONGO_INITDB_ROOT_PASSWORD: password123
@@ -21,7 +23,7 @@ services:
   
   mongo-init:
     image: mongo:latest
-    container_name: mongodb_init
+    container_name: ${NAME_PREFIX:-}mongodb_init
     restart: "no"
     depends_on:
       mongo:
@@ -31,11 +33,11 @@ services:
 
   redis:
     image: redis:7.4-alpine
-    container_name: redis_node
+    container_name: ${NAME_PREFIX:-}redis_node
     restart: always
     command: ["redis-server", "--maxmemory-policy", "noeviction"]
     ports:
-      - "6379:6379"
+      - "${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -45,17 +47,21 @@ services:
       retries: 5
 
   server:
-    image: vinod057/opsdesk-server:latest
+    image: vinod057/opsdesk-server:${TAG:-latest}
     build: ./server
-    container_name: server
+    container_name: ${NAME_PREFIX:-}server
     restart: unless-stopped
     ports:
-      - "4000:4000"
+      - "${API_PORT:-4000}:4000"
     environment: &server-env
       NODE_ENV: production
       PORT: 4000
       MONGO_URL: mongodb://admin:password123@mongo:27017/opsdesk?authSource=admin&directConnection=true
       REDIS_HOST: redis
+    # Per-stack secrets and URLs (JWT_SECRET, CLIENT_URL, SENTRY_DSN, ...), next to this file.
+    env_file: &server-env-file
+      - path: server.env
+        required: false
     volumes:
       - uploads:/app/uploads
     depends_on: &server-deps
@@ -69,11 +75,12 @@ services:
   # exports, attachment checks, SLA breach checks, autoclose, digests, analytics).
   # Shares the API's environment and the uploads volume (attachments, CSV exports).
   worker:
-    image: vinod057/opsdesk-server:latest
-    container_name: worker
+    image: vinod057/opsdesk-server:${TAG:-latest}
+    container_name: ${NAME_PREFIX:-}worker
     restart: unless-stopped
     command: ["node", "dist/worker.js"]
     environment: *server-env
+    env_file: *server-env-file
     volumes:
       - uploads:/app/uploads
     depends_on: *server-deps
@@ -81,12 +88,12 @@ services:
     stop_grace_period: 30s
 
   client:
-    image: vinod057/opsdesk-client:latest
+    image: vinod057/opsdesk-client:${TAG:-latest}
     build: ./client
-    container_name: client
+    container_name: ${NAME_PREFIX:-}client
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${CLIENT_PORT:-3000}:3000"
     depends_on:
       - server
   

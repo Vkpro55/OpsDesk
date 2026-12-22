@@ -4,9 +4,16 @@ on:
   push:
     branches:
       - main
+      - develop
+
+# main deploys production (~/opsdesk, images :latest), develop deploys dev (~/opsdesk-dev, :dev).
+# Same EC2 host, two compose stacks (docs/deployment.md).
+env:
+  TAG: ${{ github.ref_name == 'main' && 'latest' || 'dev' }}
+  DEPLOY_DIR: ${{ github.ref_name == 'main' && '~/opsdesk' || '~/opsdesk-dev' }}
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -115,7 +122,7 @@ jobs:
           context: ./server
           push: true
           tags: |
-            vinod057/opsdesk-server:latest
+            vinod057/opsdesk-server:${{ env.TAG }}
             vinod057/opsdesk-server:${{ github.sha }}
 
   build-client:
@@ -138,7 +145,7 @@ jobs:
           context: ./client
           push: true
           tags: |
-            vinod057/opsdesk-client:latest
+            vinod057/opsdesk-client:${{ env.TAG }}
             vinod057/opsdesk-client:${{ github.sha }}
 
   deploy:
@@ -157,7 +164,7 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script_stop: true
           script: |
-            cd ~/opsdesk
+            cd ${{ env.DEPLOY_DIR }}
             docker compose pull
             docker compose up -d
             docker image prune -f
