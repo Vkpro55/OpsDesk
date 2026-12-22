@@ -117,7 +117,7 @@ This project adds what the previous two left out: **WebSockets, background job p
 - [x] **Structured JSON logging**, with request IDs carried through the whole stack.
 - [ ] **Error tracking** (Sentry or equivalent).
 - [x] **Graceful shutdown:** in-flight requests complete, sockets close cleanly, no jobs are lost.
-- [ ] **Database backup strategy**, documented and demonstrated.
+- [x] **Database backup strategy**, documented and demonstrated.
 
 ---
 

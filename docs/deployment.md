@@ -25,7 +25,7 @@ The API and the worker share `UPLOAD_DIR` (attachments and exports, ADR-021) thr
 | `NODE_ENV` | `development` (pretty logs, `/api/v1/dev` routes mounted) | `production`, so dev runs the real build | `production` (JSON logs, no dev routes) |
 | `SENTRY_ENVIRONMENT` | `development` | `dev` | `production` |
 
-Both deployed stacks run from the same docker-compose.yml on the same EC2 host. Its defaults are production; the dev folder overrides them in a `.env` that Compose reads for `${...}` values. Each stack's secrets and URLs go in a `server.env` next to it (optional; loaded into the API and the worker; see Configuration).
+Both deployed stacks run from the same docker-compose.yml on the same EC2 host. Its defaults are production; the dev folder overrides them in a `.env` that Compose reads for `${...}` values. The folder name is the compose project name, which names the volumes and network: two stacks in folders with the same name share them, and the second `up` takes over the first one's containers. Each stack's secrets and URLs go in a `server.env` next to it (optional; loaded into the API and the worker; see Configuration).
 
 Setting up dev on EC2, once:
 ```sh
@@ -129,4 +129,62 @@ Both processes handle `SIGTERM` (and `SIGINT`). Each also sets a 25 s timer (`se
 **Rolling deploy.** Each browser disconnected in step 3 reconnects on its own, and the load balancer sends it to a server that is still up. On that connect the client joins its ticket again with `lastSeq` and gets every event it missed in the gap, or is told to refetch over REST (`socket-events.md`, "Resync"). Lists and notifications refetch over REST. Nothing changes for the user beyond the "Reconnecting…" badge.
 
 ## Backups
-Not set up yet (guide step 11.4): the plan is a scheduled `mongodump --archive --gzip` of the production database to private storage, plus a recorded restore into a fresh database with matching ticket counts. Redis holds no data that can't be rebuilt except queued jobs and refresh sessions (users sign in again).
+| | |
+|---|---|
+| What | the `opsdesk` database (`mongodump --archive --gzip`) and the `uploads` volume (attachments and exports, as a `.tar.gz`). Redis is not backed up: it holds caches, presence, rate-limit counters, queued jobs and refresh sessions; after a loss users sign in again and in-flight jobs are lost |
+| Command | `scripts/backup.sh`, run from the stack's folder (it uses `docker compose exec` on the `mongo` and `server` services) |
+| Schedule | daily at 03:00 UTC, from cron on the EC2 host |
+| Where | `~/backups/<stack folder>/` on the EC2 instance's disk: `mongo-<UTC time>.archive.gz` and `uploads-<UTC time>.tar.gz` |
+| Kept | 7 days (`KEEP_DAYS`); older files are deleted at the end of each run |
+
+The backups live on the same disk as the database, so they cover bad deploys, bad migrations and deleted data, not the loss of the instance or its disk. Copying them off the instance (S3 with a lifecycle rule) is the upgrade if that risk matters. Each file is written as `.part` and renamed only after the command succeeds, so a failed run never leaves a file that looks like a backup.
+
+Setting it up on EC2, once:
+```sh
+cp scripts/backup.sh ~/opsdesk/   # from a checkout; CI does not copy it
+chmod +x ~/opsdesk/backup.sh
+crontab -e                        # add:
+0 3 * * * cd ~/opsdesk && ./backup.sh >> backup.log 2>&1
+```
+Check it the next morning: `tail ~/opsdesk/backup.log` and `ls -lh ~/backups/opsdesk`. Watch free disk space (`df -h`): seven days of archives must fit next to the database.
+
+### Restore
+Into a new database next to the live one, to check a backup or copy data out of it (nothing live is touched):
+```sh
+cd ~/opsdesk
+docker compose exec -T mongo sh -c 'mongorestore -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --archive --gzip --nsFrom "opsdesk.*" --nsTo "opsdesk_restore.*"' < ~/backups/opsdesk/mongo-<time>.archive.gz
+```
+Over the live database, after data loss: stop the writers first (`docker compose stop server worker`), restore with `--drop` and without `--nsFrom/--nsTo`, then put the attachments back and start again:
+```sh
+docker compose run --rm --no-deps -T server sh -c 'rm -rf /app/uploads/* && tar -xzf - -C /app' < ~/backups/opsdesk/uploads-<time>.tar.gz
+docker compose up -d
+```
+(`run --rm` starts a one-off container of the server image with the `uploads` volume mounted, without starting the API.)
+
+### Restore demo
+Run on 2026-12-22 against a scratch copy of the production stack (current images, compose project `opsdesk-bk`), seeded with `npm run seed` plus one CSV export in `uploads`.
+
+Backup, as cron runs it:
+```
+$ ./backup.sh
+2026-12-22T05:23:54Z wrote …/backups/mongo-2026-12-22T0523Z.archive.gz (232K)
+2026-12-22T05:23:55Z wrote …/backups/uploads-2026-12-22T0523Z.tar.gz (16K)
+```
+1. Restore into a new database next to the live one, then count both:
+```
+5489 document(s) restored successfully. 0 document(s) failed to restore.
+opsdesk          tickets=1200 messages=4011 users=135 organizations=3 memberships=135 ticketevents=0 reports=1
+opsdesk_restore  tickets=1200 messages=4011 users=135 organizations=3 memberships=135 ticketevents=0 reports=1
+```
+2. Disaster: API and worker stopped, the database dropped and the attachments deleted, then the "over the live database" steps above:
+```
+before:  c73cac92…58fb2  uploads/reports/6b2a091c4cbcd8be330efa5a.csv
+lost:    files left: 0
+         opsdesk  tickets=0 messages=0 users=0 organizations=0 memberships=0 ticketevents=0 reports=0
+restore: 5489 document(s) restored successfully. 0 document(s) failed to restore.
+after:   c73cac92…58fb2  uploads/reports/6b2a091c4cbcd8be330efa5a.csv
+         opsdesk  tickets=1200 messages=4011 users=135 organizations=3 memberships=135 ticketevents=0 reports=1
+```
+After `docker compose up -d`: `/api/v1/health/ready` `{"status":"ok","workers":1}`, the seeded owner logs in, and the export downloads again (200, 81,643 bytes, same checksum).
+
+Also checked: a failed step leaves only a `.part` file and exits 1 (no file that looks like a backup), and a run deletes archives older than `KEEP_DAYS` while keeping the recent ones.
