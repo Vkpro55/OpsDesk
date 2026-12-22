@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -24,12 +24,14 @@ export const config: Readonly<{
   redisHost: process.env.REDIS_HOST ?? 'localhost',
   redisPort: Number(process.env.REDIS_PORT ?? 6379),
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
-  // Attachments on local disk (ADR-021). The API and the worker must share it.
-  uploadDir:
+  // Attachments and exports on local disk (ADR-021). The API and the worker must share it.
+  // Absolute: res.sendFile refuses a relative path (T-006).
+  uploadDir: resolve(
     process.env.UPLOAD_DIR ??
-    (process.env.NODE_ENV === 'test'
-      ? join(tmpdir(), `opsdesk-test-uploads-${process.env.VITEST_POOL_ID ?? 0}`)
-      : 'uploads'),
+      (process.env.NODE_ENV === 'test'
+        ? join(tmpdir(), `opsdesk-test-uploads-${process.env.VITEST_POOL_ID ?? 0}`)
+        : 'uploads'),
+  ),
   // Proxies in front of the API (nginx = 1), so req.ip is the client's address, not the proxy's.
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   // Error tracking is off without it.
