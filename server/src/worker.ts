@@ -1,3 +1,5 @@
+import './instrument.js';
+import * as Sentry from '@sentry/node';
 import mongoose from 'mongoose';
 import { flushDeadLetters } from './jobs/deadLetters.js';
 import { useWorkerEmitter } from './jobs/emitter.js';
@@ -34,6 +36,7 @@ async function stop(signal: NodeJS.Signals) {
     await closeQueues();
     await mongoose.connection.close();
     await redis.quit();
+    await Sentry.close(2000);
     logger.info('worker stopped');
     process.exit(0);
   } catch (err) {

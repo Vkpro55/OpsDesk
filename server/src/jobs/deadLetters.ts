@@ -2,6 +2,7 @@ import type { Job } from 'bullmq';
 import { asyncLocalStorage } from '../middleware/requestContext.js';
 import { DeadLetter } from '../models/deadLetter.js';
 import { logger } from '../utils/logger.js';
+import { captureError } from '../utils/sentry.js';
 import { queue } from './queues.js';
 
 // The copy in the dead-letter queue: one per failed job, so a repeated report is ignored.
@@ -28,6 +29,7 @@ export function onJobFailed(queueName: string, job: Job | undefined, err: Error)
         { err, queue: queueName, job: job.name, jobId, attemptsMade: job.attemptsMade },
         'job failed every attempt, moved to dead-letter',
       );
+      captureError(err, { queue: queueName, job: job.name, jobId });
       await DeadLetter.updateOne(
         { queue: queueName, jobId, jobCreatedAt },
         {

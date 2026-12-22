@@ -8,6 +8,7 @@ import { findVisibleTicket } from '../services/tickets.js';
 import { AppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import redis from '../utils/redis.js';
+import { captureError } from '../utils/sentry.js';
 import type { AppSocket } from './auth.js';
 import { ticketMessages } from './emit.js';
 import { io, track } from './index.js';
@@ -36,6 +37,7 @@ const toAckError = (err: unknown) => {
   if (err instanceof ZodError)
     return { code: 'VALIDATION_ERROR', message: 'Invalid payload' };
   logger.error({ err }, 'socket handler failed');
+  captureError(err);
   return { code: 'INTERNAL_ERROR', message: 'Internal server error' };
 };
 

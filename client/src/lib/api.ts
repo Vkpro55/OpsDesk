@@ -2,12 +2,14 @@ export class ApiError extends Error {
   status: number
   code: string
   details?: unknown
+  requestId?: string
 
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(status: number, code: string, message: string, details?: unknown, requestId?: string) {
     super(message)
     this.status = status
     this.code = code
     this.details = details
+    this.requestId = requestId
   }
 }
 
@@ -72,6 +74,7 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false,
       data?.error?.code ?? 'UNKNOWN_ERROR',
       data?.error?.message ?? 'Something went wrong. Please try again.',
       data?.error?.details,
+      data?.error?.requestId,
     )
   }
   return data as T

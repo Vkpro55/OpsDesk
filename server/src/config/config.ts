@@ -14,6 +14,7 @@ export const config: Readonly<{
   googleClientId: string;
   uploadDir: string;
   trustProxy: number;
+  sentryDsn: string;
 }> = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -31,4 +32,6 @@ export const config: Readonly<{
       : 'uploads'),
   // Proxies in front of the API (nginx = 1), so req.ip is the client's address, not the proxy's.
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+  // Error tracking is off without it.
+  sentryDsn: process.env.SENTRY_DSN ?? '',
 };

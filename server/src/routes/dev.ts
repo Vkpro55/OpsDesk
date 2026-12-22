@@ -30,6 +30,11 @@ devRouter.post(
   },
 );
 
+// Throws on purpose: the error should reach Sentry with the requestId the logs show.
+devRouter.get('/boom', () => {
+  throw new Error('Deliberate error from /dev/boom');
+});
+
 devRouter.use(auth, tenancy);
 
 // Adds a job that sleeps, to watch the worker pick it up with this request's

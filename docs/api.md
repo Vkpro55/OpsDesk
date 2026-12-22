@@ -69,6 +69,7 @@ Every limited response carries `RateLimit-Remaining` (the lower of the user's an
 | DELETE | `/admin/jobs/:queue/:id` | manager | write |
 | POST | `/dev/jobs/sleep` | customer, dev only | – |
 | POST | `/dev/flaky-webhook` | public, dev only | – |
+| GET | `/dev/boom` | public, dev only | – |
 
 ## Examples
 Sign up (a new org and its owner):
@@ -309,6 +310,7 @@ Any 2xx answer is success. Anything else, a network error, or no answer within 1
 |---|---|---|---|
 | POST | `/dev/jobs/sleep` | `{ ms?: 0..60000 }` (default 5000) | 202 `{ jobId, requestId }`. Adds a `dev.sleep` job to `report-generation`, to watch the worker log it with this requestId and to try a shutdown mid-job |
 | POST | `/dev/flaky-webhook?key=&fails=` | any (no auth) | 502 for the first `fails` (0..20, default 3) calls with this `key` (default `default`), then 200. Point `webhookUrl` here to watch the worker retry a delivery. Counts live in memory until the server restarts |
+| GET | `/dev/boom` | – | Always `500 INTERNAL_ERROR`. Throws on purpose, to check that the error reaches Sentry tagged with the same `requestId` as the response and the log line |
 
 ## Invites (public)
 | Method | Path | Body | Response |

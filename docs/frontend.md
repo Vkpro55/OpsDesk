@@ -17,6 +17,7 @@ Read before any change in `client/`. Agreed 2026-11-27.
 
 ## Code rules
 - Pure React. No UI/form/class libraries (no shadcn, react-hook-form, clsx). `react-router-dom` is allowed. Dev-only: `vitest`.
+- Error tracking (11.1): `@sentry/react`, set up in `lib/sentry.ts` (first import of `main.tsx`) only when `VITE_SENTRY_DSN` is set at build time. Uncaught render errors go through `createRoot`'s `onUncaughtError`; the session adds only user and org ids. `ApiError` carries the server's `requestId`, which becomes a tag. Source maps are uploaded and deleted by `@sentry/vite-plugin` only when `SENTRY_AUTH_TOKEN` is set.
 - One exception: Google Identity Services script, loaded on demand by `lib/googleIdentity.ts` (no npm package). Google renders its own button (branding rules), so it can't use our `Button`. No `VITE_GOOGLE_CLIENT_ID` → the button hides.
 - Repeated class strings belong in a component, not in tokens.
 - Layers:

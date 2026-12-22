@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import * as Sentry from '@sentry/node';
 import mongoose from 'mongoose';
 import { closeQueues } from '../jobs/queues.js';
 import { closeSockets } from '../sockets/index.js';
@@ -19,6 +20,7 @@ async function shutdown(server: Server, signal: NodeJS.Signals) {
       await closeQueues();
       await mongoose.connection.close();
       await redis.quit();
+      await Sentry.close(2000);
       process.exit(err ? 1 : 0);
     } catch {
       process.exit(1);

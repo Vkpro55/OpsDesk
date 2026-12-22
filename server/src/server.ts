@@ -1,3 +1,4 @@
+import './instrument.js';
 import app from './app.js';
 import { config } from './config/config.js';
 import { connectDB } from './utils/db.js';
