@@ -50,16 +50,33 @@ services:
     restart: unless-stopped
     ports:
       - "4000:4000"
-    environment:
+    environment: &server-env
       NODE_ENV: production
       PORT: 4000
       MONGO_URL: mongodb://admin:password123@mongo:27017/opsdesk?authSource=admin&directConnection=true
       REDIS_HOST: redis
-    depends_on:
+    volumes:
+      - uploads:/app/uploads
+    depends_on: &server-deps
       mongo-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    stop_grace_period: 30s
+
+  # Same image, other entry point: job processors and schedules (emails, webhooks,
+  # exports, attachment checks, SLA breach checks, autoclose, digests, analytics).
+  # Shares the API's environment and the uploads volume (attachments, CSV exports).
+  worker:
+    image: vinod057/opsdesk-server:latest
+    container_name: worker
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment: *server-env
+    volumes:
+      - uploads:/app/uploads
+    depends_on: *server-deps
+    # Waits for active jobs on SIGTERM (25 s cap in the app).
     stop_grace_period: 30s
 
   client:
@@ -74,5 +91,6 @@ services:
   
 volumes:
   opsdesk-mongodbdata:
+  uploads:
   redis-data:
     driver: local

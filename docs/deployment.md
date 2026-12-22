@@ -6,13 +6,13 @@ How OpsDesk runs in production, how a change gets there, and how it is watched. 
 | Service | What it is | Where it runs |
 |---|---|---|
 | API | `server/`, `node dist/server.js`: Express REST under `/api/v1` plus Socket.io on the same port (4000) | Docker image `opsdesk-server` on EC2 (`server` in docker-compose.yml) |
-| Worker | `server/`, `node dist/worker.js`: BullMQ job processors and schedules; no HTTP server | Same image, other command. **Not in docker-compose.yml yet**: without it, emails, webhooks, exports, attachment checks, SLA breach checks, autoclose, digests and analytics don't run (the API still works) |
+| Worker | `server/`, `node dist/worker.js`: BullMQ job processors and schedules; no HTTP server | Same image, other command (`worker` in docker-compose.yml, same environment as the API). Without it, emails, webhooks, exports, attachment checks, SLA breach checks, autoclose, digests and analytics don't run (the API still works) |
 | Client | `client/`, the Vite build served by `serve -s dist` on port 3000 | Docker image `opsdesk-client` on EC2 (`client`) |
 | MongoDB | Replica set `rs0` (transactions need one) | `mongo` container on EC2 (`mongo-init` runs `rs.initiate` once) |
 | Redis | Refresh tokens, presence, caches, rate limits, the Socket.io adapter, BullMQ queues; `maxmemory-policy noeviction` so queued jobs are never dropped | `redis` container on EC2 |
 | Reverse proxy | nginx in front of the client and API, with websocket upgrade for `/socket.io/` | EC2, managed by the owner |
 
-The API and the worker must share `UPLOAD_DIR` (attachments and exports, ADR-021): one volume mounted in both.
+The API and the worker share `UPLOAD_DIR` (attachments and exports, ADR-021) through the `uploads` named volume, mounted at `/app/uploads` in both. The image creates that folder owned by `node` (the user the app runs as), and a new volume takes that ownership. Back it up with the database: it holds every attachment.
 
 ## Environments
 | | Local development | Production |
