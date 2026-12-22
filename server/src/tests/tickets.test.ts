@@ -401,6 +401,23 @@ it('auto-assign: least-loaded spreads 12 tickets 4/4/4, round-robin takes turns,
   expect(stillAssigned).toBe(0);
 });
 
+it('making an agent a customer unassigns their open tickets; a staff role change keeps them', async () => {
+  const { orgId, who: owner } = await signup('Umbrella', 'owner@umbrella.com');
+  const agent = await addMember(orgId, 'agent', 'agent@umbrella.com');
+  const customer = await addMember(orgId, 'customer', 'cust@umbrella.com');
+  await Organization.updateOne({ _id: orgId }, { 'settings.autoAssignMode': 'least_loaded' });
+  const id = (await create(customer)).body.id as string;
+  const member = await Membership.findOne({ orgId, userId: agent.userId });
+  const setRole = (role: string) =>
+    request(app).patch(`/api/v1/members/${member!.id}`).set(as(owner)).send({ role });
+
+  expect((await setRole('manager')).status).toBe(200);
+  expect((await get(owner, id)).body.assigneeId).toBe(agent.userId);
+  expect((await setRole('customer')).status).toBe(200);
+  expect((await get(owner, id)).body.assigneeId).toBeNull();
+  expect(await load(orgId, agent)).toBe(0);
+});
+
 it('edits: staff change priority, category and tags (normalized), one event each; no-ops, customers, status and Org B are refused', async () => {
   const id = (await create(acme.ann)).body.id as string;
   const edit = (who: Who, body: object) =>

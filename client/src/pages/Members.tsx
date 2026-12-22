@@ -57,7 +57,7 @@ export function Members() {
       )}
 
       <p className="text-xs text-fg-subtle">
-        Removing someone signs them out at once. Their past messages keep their name.
+        Removing someone signs them out at once. Their open tickets go back to Unassigned; their past messages keep their name.
       </p>
     </>
   )

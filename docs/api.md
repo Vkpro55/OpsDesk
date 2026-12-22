@@ -186,7 +186,7 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/members` | – | `{ members: [{ id, userId, name, email, role, status, openTicketCount }], invites: [{ id, email, role, expiresAt, createdAt }] }`. Removed members are left out |
-| PATCH | `/members/:id` | `{ role }` (not `owner`) | `{ id, role }`. `403 OWNER_PROTECTED`, `403 FORBIDDEN`, `404 MEMBER_NOT_FOUND` |
+| PATCH | `/members/:id` | `{ role }` (not `owner`) | `{ id, role }`. Making someone a customer also sends their open tickets back to Unassigned, in one transaction. `403 OWNER_PROTECTED`, `403 FORBIDDEN`, `404 MEMBER_NOT_FOUND` |
 | DELETE | `/members/:id` | – | 204. Soft delete (`status: 'removed'`), signs them out at once, and their open tickets go back to Unassigned (one `assignment.changed` event each), all in one transaction. Same errors as PATCH |
 | POST | `/members/invites` | `{ email, role }` (not `owner`) | 201 invite. `403 FORBIDDEN`, `409 INVITE_EXISTS`, `409 ALREADY_MEMBER` (active or suspended member of this org; removed members can be re-invited) |
 | POST | `/members/invites/:id/resend` | – | 200 invite. New link, new 7-day expiry, old link stops working. `404 INVITE_NOT_FOUND` |

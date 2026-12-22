@@ -33,7 +33,7 @@ const assertCanGrant = (role: Role) => {
     throw new AppError('FORBIDDEN', 403, `A ${myRole} can't invite a ${role}.`);
 };
 
-// Placeholder hash: the worker mints the real token.
+// Placeholder: the worker mints the token.
 async function sendInvite(invite: InviteDoc) {
   const user = await User.findOne({ email: invite.email }, '_id');
   if (
@@ -113,7 +113,7 @@ export async function emailInvite(inviteId: string) {
 }
 
 export async function findInvite(token: string) {
-  // Public route: no org context yet. TTL deletes lazily.
+  // Public: no org context. TTL is lazy.
   const invite = await Invite.findOne({
     tokenHash: sha256(token),
     expiresAt: { $gt: new Date() },

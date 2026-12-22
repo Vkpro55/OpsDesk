@@ -8,8 +8,7 @@ import { AppError } from '../utils/errors.js';
 import { toInviteDto } from './invites.js';
 import { unassignOpenTickets } from './tickets.js';
 
-// Membership has no tenant plugin (login reads it across orgs), so every
-// query here filters orgId from the auth context by hand.
+// No tenant plugin: filter orgId by hand.
 const ctx = () => {
   const { orgId, role } = getContext()!;
   return { orgId: orgId!, myRole: role! };
@@ -71,15 +70,15 @@ export async function changeRole(id: string, role: Role) {
       403,
       `A ${myRole} can't make someone a ${role}.`,
     );
-  member.role = role;
-  await member.save();
+  await withTransaction(async () => {
+    member.role = role;
+    await member.save();
+    if (role === 'customer') await unassignOpenTickets(String(member.userId));
+  });
   disconnectUser(String(member.orgId), String(member.userId));
   return { id: member.id as string, role: member.role };
 }
 
-// Soft delete: past tickets and messages keep the name. The tenancy middleware
-// and refresh rotation only accept 'active', so this signs them out at once.
-// Their open tickets go back to Unassigned in the same transaction.
 export async function removeMember(id: string) {
   const member = await findManageable(id);
   await withTransaction(async () => {
@@ -90,7 +89,6 @@ export async function removeMember(id: string) {
   disconnectUser(String(member.orgId), String(member.userId));
 }
 
-// Active staff for every agent: the composer's @mentions and the assignee list.
 export async function listStaff() {
   const { orgId } = ctx();
   const staff = await Membership.find({

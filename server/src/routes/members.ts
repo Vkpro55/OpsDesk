@@ -14,7 +14,7 @@ const roleBody = z.object({ role });
 
 const membersRouter = Router();
 
-// Agents need names to @mention; defined before the manager-only guard below.
+// Must stay above the manager-only guard.
 membersRouter.get('/staff', auth, tenancy, rbac('agent'), rateLimit(), async (_req, res) => {
   res.json(await listStaff());
 });

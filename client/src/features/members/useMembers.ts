@@ -6,7 +6,6 @@ import { emptyInviteState, sendInvite, type InviteFormState, type MemberList } f
 
 type ListState = { status: 'loading' } | { status: 'ready'; list: MemberList } | { status: 'error' }
 
-// No cache library yet: every change is followed by a fresh GET /members.
 export function useMembers() {
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [busy, setBusy] = useState(false)

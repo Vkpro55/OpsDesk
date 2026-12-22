@@ -37,7 +37,6 @@ export const byTab = (list: MemberList, tab: Tab): MemberList => ({
   invites: list.invites.filter(inTab(tab)),
 })
 
-// Same ladder as the server: you can only grant or manage roles below your own.
 export const rolesBelow = (me: Role) => ROLES.filter((role) => outranks(me, role))
 
 export interface InviteFormState extends FormErrors {
