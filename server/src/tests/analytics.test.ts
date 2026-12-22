@@ -70,7 +70,7 @@ beforeAll(async () => {
       resolved(ago(40), ago(3), 20, 'met', agent.userId),
       resolved(ago(40), ago(4), 40, 'met', agent.userId),
       resolved(ago(40), ago(5), 90, 'breached', agent.userId),
-      resolved(ago(40), ago(50), 5, 'met', agent.userId), // resolved too long ago
+      resolved(ago(70), ago(60), 5, 'met', agent.userId), // before both windows (8 weeks reach back at most 55 days)
     ]),
   );
   await runAs({ orgId: globex.orgId }, () => Ticket.insertMany([ticket(ago(1))]));
