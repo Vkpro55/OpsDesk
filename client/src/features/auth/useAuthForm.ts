@@ -12,7 +12,7 @@ export function useAuthForm(submit: (form: FormData) => Promise<AuthFormState>) 
     const result = await submit(form)
     if (result.session) {
       setSession(result.session)
-      navigate('/')
+      navigate('/', { replace: true })
     }
     return result
   }, emptyAuthState)

@@ -33,12 +33,8 @@ const assertCanGrant = (role: Role) => {
     throw new AppError('FORBIDDEN', 403, `A ${myRole} can't invite a ${role}.`);
 };
 
-// A new expiry and an unusable placeholder hash on every send, so a resend kills
-// the old link at once. The worker makes the real link when it emails it
-// (emailInvite): the token never sits in Redis or the database.
+// Placeholder hash: the worker mints the real token.
 async function sendInvite(invite: InviteDoc) {
-  // Only this org's membership: never hint that the email has an account elsewhere.
-  // Removed members may be re-invited (accept reactivates them).
   const user = await User.findOne({ email: invite.email }, '_id');
   if (
     user &&
@@ -92,8 +88,6 @@ export async function resendInvite(id: string) {
   return sendInvite(invite);
 }
 
-// Email processor. Runs in the invite's org context. Each send makes a new token,
-// so if a retry sends a second email, only the newest link works.
 export async function emailInvite(inviteId: string) {
   const invite = await Invite.findById(inviteId);
   if (!invite || invite.expiresAt <= new Date()) return 'skipped: invite gone';
@@ -119,8 +113,7 @@ export async function emailInvite(inviteId: string) {
 }
 
 export async function findInvite(token: string) {
-  // skipTenant: public route, no org context yet. tokenHash is globally unique.
-  // expiresAt check: the TTL monitor only deletes about once a minute.
+  // Public route: no org context yet. TTL deletes lazily.
   const invite = await Invite.findOne({
     tokenHash: sha256(token),
     expiresAt: { $gt: new Date() },
@@ -166,7 +159,6 @@ export async function acceptInvite(
       `This invite is for ${invite.email}. Use the Google account with that email.`,
     );
 
-  // An existing account must prove it's theirs: never set a password from an invite link.
   const existing = await User.findOne({ email: invite.email }).select(
     '+passwordHash',
   );
@@ -216,7 +208,7 @@ export async function acceptInvite(
       return user;
     }),
   ).catch((err) => {
-    // Racing accepts: the loser hits the email index (new user) or the membership index.
+    // Racing accepts hit a unique index.
     if (isDuplicateKey(err, 'email') || isDuplicateKey(err, 'userId'))
       throw new AppError(
         'ALREADY_MEMBER',

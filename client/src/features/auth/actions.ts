@@ -1,4 +1,5 @@
 import { get, post, refreshAccessToken, setAccessToken } from '../../lib/api'
+import { closeSocket } from '../../lib/socket'
 import { toFormErrors, type FormErrors } from '../../lib/formErrors'
 import type { Session } from './session'
 
@@ -7,7 +8,6 @@ const loadSession = async (accessToken: string) => {
   return get<Session>('/me')
 }
 
-// On app start: the refresh cookie survives a reload, the access token doesn't.
 export async function restoreSession(): Promise<Session | null> {
   try {
     await refreshAccessToken()
@@ -15,6 +15,13 @@ export async function restoreSession(): Promise<Session | null> {
   } catch {
     return null
   }
+}
+
+// ponytail: a failed logout call leaves the refresh cookie, so a reload signs back in.
+export async function signOut() {
+  await post('/auth/logout', {}).catch(() => {})
+  setAccessToken(null)
+  closeSocket()
 }
 
 export interface AuthFormState extends FormErrors {

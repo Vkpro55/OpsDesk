@@ -86,6 +86,7 @@ curl -X PATCH localhost:4000/api/v1/org/settings -H "authorization: Bearer $TOKE
 |---|---|---|
 | `npm test` | `server/` | integration tests against the local MongoDB and Redis (each file uses its own `opsdesk_test_*` database) |
 | `npm test` | `client/` | unit tests |
+| `npm run e2e` | `client/` | browser tests (Playwright, your installed Chrome): starts the API, worker and Vite on 4000/5173 (stop your own first), seeds `opsdesk_e2e` on the local MongoDB, then drives every page |
 | `npm run lint`, `npm run typecheck` | both | ESLint, TypeScript |
 | `npm run seed:perf` | `server/` | the demo data plus an org with 100,000 tickets (about 2 minutes) |
 | `npm run explain -- <label>` | `server/` | query plans for the heaviest queries into `docs/explain/<label>/` (needs `seed:perf`) |

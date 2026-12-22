@@ -16,13 +16,7 @@ export interface SignupInput {
   password: string;
 }
 
-interface NewOwner {
-  orgName: string;
-  name: string;
-  email: string;
-  passwordHash?: string;
-  googleId?: string;
-}
+type NewOwner = Omit<SignupInput, 'password'> & { passwordHash?: string; googleId?: string };
 
 type UserDoc = NonNullable<Awaited<ReturnType<typeof User.findOne>>>;
 

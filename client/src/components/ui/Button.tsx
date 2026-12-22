@@ -18,7 +18,6 @@ export function Button({ variant = 'primary', type = 'button', className, ...pro
   return <button type={type} className={cn(base, variants[variant], className)} {...props} />
 }
 
-// A link that looks like a button (navigation, not an action).
 export function LinkButton({ variant = 'primary', className, ...props }: LinkProps & Variant) {
   return <Link className={cn(base, 'no-underline', variants[variant], className)} {...props} />
 }

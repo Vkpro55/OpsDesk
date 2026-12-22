@@ -2,6 +2,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useSession } from '../features/auth/session'
 import { cn } from '../lib/cn'
 import { AwayTracker } from './AwayTracker'
+import { SignOutButton } from './SignOutButton'
 import { initials } from '../lib/format'
 
 const linkClass = (active: boolean) =>
@@ -42,6 +43,7 @@ export function PortalLayout() {
           </span>
           {session.user.name}
         </span>
+        <SignOutButton />
       </header>
       <AwayTracker />
       <Outlet />

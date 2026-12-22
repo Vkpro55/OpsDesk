@@ -4,6 +4,7 @@ import type { NavGroup } from '../features/staff/nav'
 import { PresenceDot } from './PresenceDot'
 import { cn } from '../lib/cn'
 import { capitalize, initials } from '../lib/format'
+import { SignOutButton } from './SignOutButton'
 
 interface Props {
   orgName: string
@@ -57,6 +58,7 @@ export function Sidebar({ orgName, userName, role, status, groups }: Props) {
             {capitalize(role)} · <PresenceDot status={status} className="text-xs text-fg-subtle" />
           </span>
         </div>
+        <SignOutButton className="ml-auto shrink-0 px-2" />
       </div>
     </nav>
   )

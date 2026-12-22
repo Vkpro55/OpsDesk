@@ -21,7 +21,7 @@ export const setAccessToken = (token: string | null) => {
 
 export const getAccessToken = () => accessToken
 
-// One refresh at a time: the server revokes the whole session if a refresh token is used twice.
+// One at a time: a reused refresh token revokes the session.
 let refreshing: Promise<void> | null = null
 
 export function refreshAccessToken() {
@@ -51,7 +51,7 @@ export const patch = <T>(path: string, body: unknown) => request<T>(path, json('
 
 export const del = (path: string) => request<null>(path, { method: 'DELETE' })
 
-// Multipart: the browser sets the Content-Type with its boundary.
+// No Content-Type: the browser adds the boundary.
 export const postForm = <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form })
 
 export const getBlob = (path: string) => request<Blob>(path, {}, false, 'blob')
