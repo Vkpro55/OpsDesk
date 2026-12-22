@@ -114,7 +114,7 @@ export function notifyTicketEvents(ticket: TicketDoc, events: EventDoc[]) {
           })),
         );
         for (const n of saved) {
-          emitToRoom(userRoom(String(n.userId)), 'notification:created', { notification: toNotificationDTO(n) });
+          emitToRoom(userRoom(String(n.get('orgId')), String(n.userId)), 'notification:created', { notification: toNotificationDTO(n) });
           await enqueue('email-notifications', 'notification', { notificationId: n.id as string }, {
             jobId: `notification-email_${n.id}`,
           });

@@ -17,7 +17,7 @@ io(API_URL, { transports: ['websocket'], auth: (cb) => cb({ token: getAccessToke
 
 | Room | Who is in it | Joined | Receives |
 |---|---|---|---|
-| `user:<userId>` | every socket of that user | on connect | `notification:created` |
+| `org:<orgId>:user:<userId>` | every socket of that user signed in to that org (a user in two orgs has one room per org) | on connect | `notification:created` |
 | `org:<orgId>:staff` | agents, managers, owners | on connect | `queue:updated`, `presence:updated` |
 | `ticket:<ticketId>` | anyone who may view the ticket | `ticket:join` | public ticket events, public `typing:start`, the assignee's `presence:updated` |
 | `ticket:<ticketId>:agents` | staff who may view the ticket | `ticket:join` | staff ticket events (notes included), internal `typing:start`, `viewers:updated` |
@@ -43,7 +43,7 @@ C→S = client to server, S→C = server to client. The shapes in the Payload co
 | `typing:start` | S→C | `{ ticketId, channel, userId, name }` | `ticket:<id>` for `public`, `ticket:<id>:agents` for `internal`; never the sender | – |
 | `presence:updated` | S→C | `{ userId, status: 'online' \| 'away' \| 'offline' }` | `org:<orgId>:staff`, plus `ticket:<id>` of each open ticket assigned to that user (for its customer) | – |
 | `viewers:updated` | S→C | `{ ticketId, viewers: [{ userId, name }] }` | `ticket:<id>:agents`, when a staff socket joins or leaves the ticket. Includes the receiver | – |
-| `notification:created` | S→C | `{ notification }` | `user:<userId>`: every tab of that user | – |
+| `notification:created` | S→C | `{ notification }` | `org:<orgId>:user:<userId>`: every tab of that user in the notification's org | – |
 | `attachment:updated` | S→C | `{ ticketId, messageId, attachmentId, status: 'ready' \| 'rejected' }` (`messageId` null for files sent with the description) | `ticket:<id>:agents` for files on internal notes, else `ticket:<id>`. Sent by the worker. No `seq`: it is not a ticket event and isn't replayed; a client that missed it sees the status on its next REST load | – |
 
 **Acks.** Every client→server event except `presence:away` and `presence:active` answers through an acknowledgement callback: `{ ok: true, ... }` or `{ error: { code, message } }`. Codes are as in REST: `VALIDATION_ERROR` (bad payload), `TICKET_NOT_FOUND`, `NOT_IN_TICKET`, `RATE_LIMITED`, `INTERNAL_ERROR`. Sending without a callback is allowed; the answer is dropped.

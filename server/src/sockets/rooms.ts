@@ -13,7 +13,8 @@ import type { AppSocket } from './auth.js';
 import { ticketMessages } from './emit.js';
 import { io, track } from './index.js';
 
-export const userRoom = (userId: string) => `user:${userId}`;
+// One per org and user: a user in two orgs must not get org B's events on an org-A socket (T-004).
+export const userRoom = (orgId: string, userId: string) => `org:${orgId}:user:${userId}`;
 export const staffRoom = (orgId: string) => `org:${orgId}:staff`;
 export const ticketRoom = (ticketId: string) => `ticket:${ticketId}`;
 export const agentsRoom = (ticketId: string) => `ticket:${ticketId}:agents`;
@@ -121,7 +122,7 @@ export function registerRooms(socket: AppSocket, presenceReady: Promise<unknown>
   const isStaff = role !== 'customer';
   const me = `${userId}:${socket.id}`;
   void socket.join(
-    isStaff ? [userRoom(userId), staffRoom(orgId)] : userRoom(userId),
+    isStaff ? [userRoom(orgId, userId), staffRoom(orgId)] : userRoom(orgId, userId),
   );
 
   socket.on(

@@ -120,7 +120,7 @@ export async function generateTicketCsv(reportId: string) {
       type: 'report_ready',
       data: { reportId: report._id, rowCount: report.rowCount },
     });
-    emitToRoom(userRoom(String(report.requestedBy)), 'notification:created', { notification: toNotificationDTO(n) });
+    emitToRoom(userRoom(String(report.get('orgId')), String(report.requestedBy)), 'notification:created', { notification: toNotificationDTO(n) });
     report.notifiedAt = new Date();
     await report.save();
   }

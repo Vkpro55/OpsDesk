@@ -30,6 +30,7 @@ let url: string;
 let orgId: string;
 let owner: Who;
 let globexOwner: Who;
+let globexOrgId: string;
 const acme: Record<string, Who> = {};
 const clients: Client[] = [];
 
@@ -115,7 +116,9 @@ beforeAll(async () => {
   const a = await signup('Acme', 'owner@acme.com');
   orgId = a.orgId;
   owner = a.who;
-  globexOwner = (await signup('Globex', 'owner@globex.com')).who;
+  const g = await signup('Globex', 'owner@globex.com');
+  globexOwner = g.who;
+  globexOrgId = g.orgId;
   acme.agent = await addMember('agent', 'agent@acme.com');
   acme.alice = await addMember('customer', 'alice@acme.com');
   acme.bob = await addMember('customer', 'bob@acme.com');
@@ -503,10 +506,42 @@ it('notifications: assigning, @mentioning and a customer reply light up the righ
   expect(after.body.items.every((n: { readAt: string | null }) => n.readAt)).toBe(true);
 });
 
+it('a user in two orgs gets each org’s notifications only on that org’s socket', async () => {
+  const user = await User.create({ email: 'priya@both.com', name: 'Priya' });
+  await Membership.create([
+    { orgId, userId: user._id, role: 'agent' },
+    { orgId: globexOrgId, userId: user._id, role: 'agent' },
+  ]);
+  const inOrg = (org: string) => new Promise<string[]>((resolve) => {
+    void connect({ token: signAccessToken(user.id, org) }).then((s) => {
+      const got: string[] = [];
+      s.on('notification:created', ({ notification }) => got.push(notification.subject));
+      resolve(got);
+    });
+  });
+  const acmeBell = await inOrg(orgId);
+  const globexBell = await inOrg(globexOrgId);
+
+  const ticket = await request(app)
+    .post('/api/v1/tickets')
+    .set(as(globexOwner))
+    .send({ subject: 'Globex secret', description: 'd', category: 'technical' });
+  await request(app)
+    .post(`/api/v1/tickets/${ticket.body.id}/assign`)
+    .set(as(globexOwner))
+    .send({ assigneeId: user.id })
+    .expect(200);
+  await sleep(300);
+
+  expect(globexBell).toEqual(['Globex secret']);
+  expect(acmeBell).toEqual([]);
+  await Membership.deleteMany({ userId: user._id });
+});
+
 it('the worker’s Redis emitter reaches a browser socket through the API servers', async () => {
   const s = await connect({ token: owner.token });
   const got = new Promise((resolve) => s.on('worker:ping', resolve));
-  emitter.to(userRoom(owner.userId)).emit('worker:ping', { from: 'worker' });
+  emitter.to(userRoom(orgId, owner.userId)).emit('worker:ping', { from: 'worker' });
   expect(await got).toEqual({ from: 'worker' });
 });
 

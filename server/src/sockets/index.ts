@@ -49,9 +49,8 @@ export function attachSockets(httpServer: HttpServer) {
   return io;
 }
 
-export async function disconnectUser(orgId: string, userId: string) {
-  const sockets = (await io?.in(userRoom(userId)).fetchSockets()) ?? [];
-  for (const s of sockets) if (s.data.orgId === orgId) s.disconnect(true);
+export function disconnectUser(orgId: string, userId: string) {
+  io?.in(userRoom(orgId, userId)).disconnectSockets(true);
 }
 
 // Redis work started by socket events (presence, viewers). Closing sockets fires

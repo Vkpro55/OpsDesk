@@ -73,7 +73,7 @@ export async function changeRole(id: string, role: Role) {
     );
   member.role = role;
   await member.save();
-  await disconnectUser(String(member.orgId), String(member.userId));
+  disconnectUser(String(member.orgId), String(member.userId));
   return { id: member.id as string, role: member.role };
 }
 
@@ -87,7 +87,7 @@ export async function removeMember(id: string) {
     await member.save();
     await unassignOpenTickets(String(member.userId));
   });
-  await disconnectUser(String(member.orgId), String(member.userId));
+  disconnectUser(String(member.orgId), String(member.userId));
 }
 
 // Active staff for every agent: the composer's @mentions and the assignee list.
