@@ -29,12 +29,14 @@ const dayHours = z
   })
   .nullable();
 
-const businessHours = z.object(
-  Object.fromEntries(WEEKDAYS.map((day) => [day, dayHours])) as Record<
-    (typeof WEEKDAYS)[number],
-    typeof dayHours
-  >,
-);
+const businessHours = z
+  .object(
+    Object.fromEntries(WEEKDAYS.map((day) => [day, dayHours])) as Record<
+      (typeof WEEKDAYS)[number],
+      typeof dayHours
+    >,
+  )
+  .refine((week) => Object.values(week).some(Boolean), 'Open at least one day.');
 
 const isTimeZone = (tz: string) => {
   try {
@@ -45,9 +47,7 @@ const isTimeZone = (tz: string) => {
   }
 };
 
-// IANA Area/Location names only. Offsets ("+05:30") and abbreviations ("IST") are
-// refused: they drift with daylight saving. Not Intl.supportedValuesOf: it lists
-// canonical names only and would reject Asia/Kolkata (canonical: Asia/Calcutta).
+// Not Intl.supportedValuesOf: it rejects Asia/Kolkata.
 const timezone = z
   .string()
   .refine(
@@ -83,6 +83,7 @@ const slaPolicies = z
 
 const categories = z
   .array(z.string().trim().min(1).max(40))
+  .min(1, 'Keep at least one category.')
   .max(50)
   .refine(
     (list) => new Set(list.map((c) => c.toLowerCase())).size === list.length,
@@ -97,7 +98,6 @@ const settingsPatch = z
     slaPolicies,
     categories,
     autoAssignMode: z.enum(AUTO_ASSIGN_MODES),
-    // https only in production; http allowed elsewhere for local receivers.
     webhookUrl: z
       .url({ protocol: config.nodeEnv === 'production' ? /^https$/ : /^https?$/ })
       .max(2000)

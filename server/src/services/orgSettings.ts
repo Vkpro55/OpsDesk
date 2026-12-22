@@ -20,13 +20,12 @@ export interface SettingsPatch extends Partial<
   name?: string;
 }
 
-// Only the owner sees the webhook secret, as only the owner sets the webhook.
 const toDto = (org: OrgDoc) => {
   const { webhookSecret, ...settings } = org.toObject().settings;
   return { name: org.name, ...settings, ...(getContext()!.role === 'owner' && { webhookSecret }) };
 };
 
-// Organization is the tenant itself (no tenant plugin): the id comes only from the auth context.
+// No tenant plugin: the id comes from auth only.
 export async function getSettings() {
   const org = await Organization.findById(getContext()!.orgId);
   return toDto(org!);
@@ -34,7 +33,7 @@ export async function getSettings() {
 
 export async function updateSettings({ name, ...settings }: SettingsPatch) {
   const { orgId, role } = getContext()!;
-  // The webhook sends every ticket event, internal notes too, outside the app.
+  // Webhooks export internal notes: owner only.
   if (
     role !== 'owner' &&
     (name !== undefined || settings.timezone !== undefined || settings.webhookUrl !== undefined)

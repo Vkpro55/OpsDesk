@@ -25,11 +25,11 @@ export interface SaveState {
   saved?: boolean
 }
 
-// The form echoes `draft` back as defaultValues, because React resets a form after its action runs.
+// React resets the form: echo draft as defaults.
 export function useSaveSettings(settings: OrgSettings, isOwner: boolean, onSaved: (saved: OrgSettings) => void) {
   return useActionState(
     async (_prev: SaveState, form: FormData): Promise<SaveState> => {
-      // Non-owners see name and timezone read-only; keep the loaded values.
+      // A disabled timezone isn't submitted.
       const draft = { ...readDraft(form), ...(!isOwner && { name: settings.name, timezone: settings.timezone }) }
       const { patch: body, fieldErrors } = toPatch(draft, isOwner)
       if (!body) return { draft, fieldErrors }

@@ -38,14 +38,13 @@ export interface OrgSettings {
   autoAssignMode: AutoAssignMode
 }
 
-// What the form shows: like OrgSettings, but SLA targets as the text people type ("1d").
 export interface SettingsDraft extends Omit<OrgSettings, 'slaPolicies'> {
   sla: Record<Priority, { firstResponse: string; resolution: string }>
 }
 
 const toMins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3))
 
-// ADR-018: one business day = the org's longest open day.
+// One business day = the longest open day.
 export const dayMinutes = (hours: BusinessHours) =>
   Math.max(0, ...Object.values(hours).map((h) => (h ? toMins(h.close) - toMins(h.open) : 0))) || 540
 
@@ -86,7 +85,6 @@ export function readDraft(form: FormData): SettingsDraft {
 
 export type SettingsPatch = Partial<OrgSettings>
 
-// Client-side checks for instant feedback; the server validates everything again.
 export function toPatch(
   draft: SettingsDraft,
   isOwner: boolean,

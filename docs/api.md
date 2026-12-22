@@ -198,7 +198,7 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/org/settings` | – | `{ name, timezone, businessHours, slaPolicies, categories, autoAssignMode, webhookUrl, webhookSecret }`. `webhookSecret` is sent to the owner only |
-| PATCH | `/org/settings` | Any subset of the response fields except `webhookSecret`; unknown keys → 400 | 200 full settings. `403 FORBIDDEN` if a non-owner sends `name`, `timezone` or `webhookUrl`. `400 VALIDATION_ERROR` |
+| PATCH | `/org/settings` | Any subset of the response fields except `webhookSecret`; unknown keys → 400 | 200 full settings. `403 FORBIDDEN` if a non-owner sends `name`, `timezone` or `webhookUrl`. `400 VALIDATION_ERROR`, also for a week with no open day (SLA clocks could never run) or an empty `categories` (customers couldn't file a ticket) |
 
 - `timezone`: IANA `Area/Location` name or `UTC` (offsets like `+05:30` are refused).
 - `businessHours`: `{ mon..sun: { open: 'HH:MM', close: 'HH:MM' } | null }` in the org's timezone; `null` = closed; close after open.

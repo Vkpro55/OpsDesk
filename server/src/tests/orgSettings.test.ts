@@ -130,6 +130,12 @@ it('validation: close after open, positive minutes, resolution >= first response
 
   expect((await save('owner', { categories: ['Bug', 'bug'] })).status).toBe(400);
   expect((await save('owner', { categories: ['  '] })).status).toBe(400);
+
+  const closed = Object.fromEntries(Object.keys(businessHours).map((day) => [day, null]));
+  const noOpenDay = await save('owner', { businessHours: closed });
+  expect(noOpenDay.body.error.details[0].message).toBe('Open at least one day.');
+  const noCategory = await save('owner', { categories: [] });
+  expect(noCategory.body.error.details[0].message).toBe('Keep at least one category.');
 });
 
 it('orgId can never come from the body, and Org B never sees or changes Org A', async () => {

@@ -32,7 +32,7 @@ export function Settings() {
       </>
     )
 
-  // Discard = remount the form from the last loaded settings.
+  // Discard remounts from the loaded settings.
   return (
     <SettingsForm
       key={version}
@@ -54,7 +54,7 @@ function SettingsForm({ settings, onSaved, onDiscard }: FormProps) {
   const isOwner = session!.role === 'owner'
   const [state, action, pending] = useSaveSettings(settings, isOwner, (saved) => {
     onSaved(saved)
-    setSession({ ...session!, org: { ...session!.org, name: saved.name } })
+    setSession({ ...session!, org: { ...session!.org, name: saved.name, categories: saved.categories } })
   })
   const { draft, fieldErrors } = state
   const zones = [...new Set([draft.timezone, 'UTC', ...TIME_ZONES])]
