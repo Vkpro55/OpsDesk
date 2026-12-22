@@ -111,7 +111,7 @@ This project adds what the previous two left out: **WebSockets, background job p
 - All built with **aggregation pipelines**, with **pre-computation** for expensive reports.
 
 ### 3.9 Production Deployment (graded)
-- [ ] **CI/CD pipeline:** tests run, then deploy on push to `main`.
+- [x] **CI/CD pipeline:** tests run, then deploy on push to `main`.
 - [ ] Separate **dev** and **production** environments.
 - [x] `/health` endpoint reporting database, Redis and queue status.
 - [x] **Structured JSON logging**, with request IDs carried through the whole stack.
@@ -218,7 +218,7 @@ opsdesk/
 
 ## 8. Submission Checklist
 
-- [ ] GitHub repository with CI/CD configured and **passing**
+- [x] GitHub repository with CI/CD configured and **passing**
 - [x] README + API docs + socket event docs
 - [x] `tenancy-strategy.md` explaining exactly how cross-org leakage is prevented
 - [ ] Live deployment of **both** frontend and backend
