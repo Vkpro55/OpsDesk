@@ -15,12 +15,10 @@ import { AppError } from '../utils/errors.js';
 import redis from '../utils/redis.js';
 import { discardDeadLetter, requeueDeadLetter } from './deadLetters.js';
 
-// Queues are shared by every org (ADR-023): the screen's counts are whole-system
-// numbers, but the job rows (and acting on them) are only this org's jobs.
+// Counts are global; rows are this org's only.
 const WORK_QUEUES = QUEUES.filter((q) => q !== 'dead-letter');
 
-// ponytail: rows come from the newest SCAN jobs per queue and state, filtered by
-// org in memory; page by org (or keep a per-org index) if queues grow past that.
+// ponytail: newest SCAN jobs filtered by org in memory; index per org if queues grow.
 const SCAN = 500;
 
 export async function countWorkers() {
@@ -34,14 +32,14 @@ export async function countWorkers() {
   return n;
 }
 
-// Delays between tries, as BullMQ computes exponential backoff: delay × 2^(try-1).
+// BullMQ backoff: delay × 2^(try-1).
 export function backoffPolicy() {
   const attempts = DEFAULT_JOB_OPTIONS.attempts ?? 1;
   const { delay = 0 } = DEFAULT_JOB_OPTIONS.backoff as { delay?: number };
   return { attempts, delaysMs: Array.from({ length: attempts - 1 }, (_, i) => delay * 2 ** i) };
 }
 
-// A retry waits in the delayed set; its score holds the run time (ms × 0x1000 + a counter).
+// Delayed score = run time ms × 0x1000 + counter.
 async function nextTryAt(q: QueueName, id: string) {
   const score = await redis.zscore(queue(q).keys.delayed!, id);
   return score ? new Date(Math.floor(Number(score) / 0x1000)) : null;
@@ -100,7 +98,7 @@ export async function jobsOverview() {
     active: counts.active ?? 0,
     retrying: retry.length,
     dead: deadCopies.filter((j) => j.data?.queue === name).length,
-    // Completed jobs are kept a day (removeOnComplete), so this is roughly "the last 24h".
+    // removeOnComplete keeps a day.
     completed: counts.completed ?? 0,
   }));
   const sum = (k: 'waiting' | 'active' | 'retrying' | 'dead' | 'completed') => queues.reduce((n, q) => n + q[k], 0);
@@ -148,7 +146,7 @@ export async function jobsOverview() {
 
 const notFound = () => new AppError('JOB_NOT_FOUND', 404, 'Job not found.');
 
-// Only a job of this org that is waiting for its next try can be retried early or discarded.
+// Only this org's delayed jobs.
 async function retryingJob(q: QueueName, id: string) {
   const job = await queue(q).getJob(id);
   if (!job || job.data?.orgId !== getContext()!.orgId) throw notFound();
@@ -157,7 +155,7 @@ async function retryingJob(q: QueueName, id: string) {
   return job;
 }
 
-// The dead-letter "queue" in these routes means a DeadLetter record (id = its _id).
+// 'dead-letter' means a DeadLetter record id.
 export async function retryJob(q: QueueName, id: string) {
   if (q === 'dead-letter') {
     if (!isValidObjectId(id)) throw notFound();

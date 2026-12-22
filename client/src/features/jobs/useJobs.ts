@@ -3,9 +3,9 @@ import { del, get, post } from '../../lib/api'
 import { toFormErrors } from '../../lib/formErrors'
 import type { JobsOverview, QueueTab } from './jobs'
 
-type State = { status: 'loading' } | { status: 'ready'; data: JobsOverview } | { status: 'error' }
+type State = { status: 'loading' } | { status: 'ready'; data: JobsOverview; stale?: boolean } | { status: 'error' }
 
-// Polled: jobs change in the worker, which has no socket events for this screen.
+// The worker sends no socket events for this.
 const POLL_MS = 3000
 
 export function useJobs() {
@@ -17,7 +17,7 @@ export function useJobs() {
     () =>
       get<JobsOverview>('/admin/jobs').then(
         (data) => setState({ status: 'ready', data }),
-        () => setState((s) => (s.status === 'ready' ? s : { status: 'error' })),
+        () => setState((s) => (s.status === 'ready' ? { ...s, stale: true } : { status: 'error' })),
       ),
     [],
   )
@@ -28,7 +28,7 @@ export function useJobs() {
     return () => clearInterval(timer)
   }, [load])
 
-  // A dead-letter row's id is its dead-letter record, which the server finds under 'dead-letter'.
+  // Dead-letter ids live under 'dead-letter'.
   async function act(tab: QueueTab, row: { id: string; queue: string }, action: 'retry' | 'discard') {
     const path = `/admin/jobs/${tab === 'deadLetter' ? 'dead-letter' : row.queue}/${encodeURIComponent(row.id)}`
     setBusy(true)

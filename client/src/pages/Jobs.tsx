@@ -80,6 +80,8 @@ export function Jobs() {
         }
       />
 
+      {state.stale && <FormError message="We couldn't refresh the jobs. Showing the last data we loaded." />}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {totals.map(([label, value, tone]) => (
           <div key={label} className="flex flex-col gap-1 rounded-lg bg-surface p-4 shadow-card">

@@ -6,7 +6,7 @@ import { rateLimit } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { discardJob, jobsOverview, retryJob } from '../services/jobs.js';
 
-// BullMQ ids are numbers or our own `<kind>_<id>`; a dead-letter id is an ObjectId.
+// BullMQ ids, or a dead-letter ObjectId.
 const jobParams = z.object({ queue: z.enum(QUEUES), id: z.string().regex(/^[\w-]{1,200}$/) });
 
 const adminRouter = Router();
