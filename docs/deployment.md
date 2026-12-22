@@ -1,5 +1,68 @@
 # Deployment
 
+How OpsDesk runs in production, how a change gets there, and how it is watched. The hosting itself (EC2, nginx, TLS, DNS) is set up by the owner outside this repo.
+
+## Services
+| Service | What it is | Where it runs |
+|---|---|---|
+| API | `server/`, `node dist/server.js`: Express REST under `/api/v1` plus Socket.io on the same port (4000) | Docker image `opsdesk-server` on EC2 (`server` in docker-compose.yml) |
+| Worker | `server/`, `node dist/worker.js`: BullMQ job processors and schedules; no HTTP server | Same image, other command. **Not in docker-compose.yml yet**: without it, emails, webhooks, exports, attachment checks, SLA breach checks, autoclose, digests and analytics don't run (the API still works) |
+| Client | `client/`, the Vite build served by `serve -s dist` on port 3000 | Docker image `opsdesk-client` on EC2 (`client`) |
+| MongoDB | Replica set `rs0` (transactions need one) | `mongo` container on EC2 (`mongo-init` runs `rs.initiate` once) |
+| Redis | Refresh tokens, presence, caches, rate limits, the Socket.io adapter, BullMQ queues; `maxmemory-policy noeviction` so queued jobs are never dropped | `redis` container on EC2 |
+| Reverse proxy | nginx in front of the client and API, with websocket upgrade for `/socket.io/` | EC2, managed by the owner |
+
+The API and the worker must share `UPLOAD_DIR` (attachments and exports, ADR-021): one volume mounted in both.
+
+## Environments
+| | Local development | Production |
+|---|---|---|
+| Runs | `docker compose up -d mongo mongo-init redis`, then `npm run dev` (server, client) and `npm run worker` | docker-compose.yml on EC2 |
+| Database | `opsdesk` on the local replica set; tests use their own `opsdesk_test_*` databases | `opsdesk` on the EC2 replica set |
+| Data | `npm run seed` (wipes the database; 3 orgs, every role) | real data; the seed refuses `NODE_ENV=production` without `--force` |
+| `NODE_ENV` | `development` (pretty logs, `/api/v1/dev` routes mounted) | `production` (JSON logs, no dev routes) |
+
+A separate dev/staging deployment with its own database and URL (guide step 11.3) is not set up yet.
+
+## CI/CD (`.github/workflows/ci-cd.yaml`)
+On every push to `main` (one run at a time):
+1. **lint**: `npm ci`, ESLint and `tsc` for the server and the client.
+2. **build-server**, **build-client**: build both Docker images and push them to Docker Hub as `:latest` and `:<commit sha>`.
+3. **deploy**: SSH to EC2, `docker compose pull`, `docker compose up -d`, `docker image prune -f`.
+
+A failed step stops the run, so a lint or type error never deploys. The test suites (`npm test`) run locally but not in CI yet: they need MongoDB (replica set) and Redis services in the job. To roll back, deploy an earlier `:<sha>` tag.
+
+## Configuration
+Server (environment of the API and the worker; defaults in `server/src/config/config.ts`):
+
+| Variable | What | Default |
+|---|---|---|
+| `NODE_ENV` | `production` in production | `development` |
+| `PORT` | API port | 4000 |
+| `MONGO_URL` | MongoDB URL, replica set (`directConnection=true` for one node) | local |
+| `REDIS_HOST`, `REDIS_PORT` | Redis | `localhost`, 6379 |
+| `JWT_SECRET` | signs access tokens; **must** be set to a long random value in production | a dev value |
+| `CLIENT_URL` | the client's origin, for Socket.io CORS and links in emails | `http://localhost:5173` |
+| `GOOGLE_CLIENT_ID` | Google sign-in (the ID token's audience); unset = every Google sign-in fails with `INVALID_GOOGLE_TOKEN` | – |
+| `UPLOAD_DIR` | attachments and CSV exports; shared by API and worker | `uploads` |
+| `TRUST_PROXY` | proxies in front of the API; **1 behind nginx**, or every client shares nginx's IP for rate limits | 0 |
+| `SENTRY_DSN` | error tracking; unset = off | – |
+
+Client (read at **build** time, so they must be present where the image is built): `VITE_GOOGLE_CLIENT_ID` (unset hides the Google button), `VITE_SENTRY_DSN` (unset = no error tracking), and `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` to upload source maps.
+
+## Health checks
+- `GET /api/v1/health/live`: 200 while the process runs. For "restart if dead".
+- `GET /api/v1/health/ready`: 200 `{ status: 'ok', workers }` when MongoDB and Redis answer; 503 `{ status: 'error' }` when either doesn't, and 503 `{ status: 'shutting_down' }` from `SIGTERM` on. For "send traffic here". `workers` counts live worker processes (each writes a heartbeat key every 10 s), so a missing worker is visible without failing the API.
+- The Jobs screen (`/admin/jobs`, managers) shows the same health plus queue counts, retries and dead letters.
+
+## Logging and request IDs
+- pino writes one JSON line per event to stdout (`docker logs`); in development it is pretty-printed and also written to `server/logs/app.log`. Level `info` (`debug` in development). Authorization headers, cookies, passwords and tokens are redacted.
+- Every request gets a `requestId` (or keeps the `x-request-id` it was sent). It is returned in the `x-request-id` header and in every error body, and every log line written while serving the request carries it with `orgId` and `userId` (AsyncLocalStorage). Jobs carry the `requestId` of the request that queued them, so a job's log lines and the request that caused it share one id.
+- To trace a report: take the `requestId` from the error the user saw (or from Sentry), then search the logs for it.
+
+## Error tracking (Sentry)
+On when `SENTRY_DSN` (API, worker) and `VITE_SENTRY_DSN` (client) are set (ADR-035). Reported: unexpected 500s, jobs that failed their last attempt, socket handler errors, uncaught client errors. Each event is tagged with `requestId` and `orgId` and the user's id, so it leads to the log lines. No bodies, headers, cookies, query strings or names are sent. `GET /api/v1/dev/boom` (development only) throws on purpose to check the setup.
+
 ## Running more than one API server
 
 Any number of API instances can run behind one load balancer. Nothing about a socket lives only in the memory of the server it's connected to.
@@ -39,3 +102,6 @@ Both processes handle `SIGTERM` (and `SIGINT`). Each also sets a 25 s timer (`se
 `server/src/tests/shutdown.test.ts` checks the API order on every test run: readiness 503 at once, new connections refused, the in-flight request answered 200, then exit 0.
 
 **Rolling deploy.** Each browser disconnected in step 3 reconnects on its own, and the load balancer sends it to a server that is still up. On that connect the client joins its ticket again with `lastSeq` and gets every event it missed in the gap, or is told to refetch over REST (`socket-events.md`, "Resync"). Lists and notifications refetch over REST. Nothing changes for the user beyond the "Reconnecting…" badge.
+
+## Backups
+Not set up yet (guide step 11.4): the plan is a scheduled `mongodump --archive --gzip` of the production database to private storage, plus a recorded restore into a fresh database with matching ticket counts. Redis holds no data that can't be rebuilt except queued jobs and refresh sessions (users sign in again).
