@@ -10,18 +10,15 @@ export const RANGES = { '7d': 7, '30d': 30, '90d': 90 } as const;
 type Live = 'at_risk' | 'breached';
 const CLOCKS = ['firstResponse', 'resolution'] as const;
 
-// An open ticket with a clock that is still running (not stopped) in one of `states`.
 // Each $or branch has its { orgId, state } index.
 const liveClock = (states: Live[]) => ({
   status: { $in: OPEN_STATUSES },
   $or: CLOCKS.map((c) => ({ [`sla.${c}.state`]: { $in: states }, [`sla.${c}.metAt`]: null })),
 });
 
-// At risk excludes tickets where any clock has breached, so the two never overlap.
 export const liveSlaFilter = (state: 'at_risk' | 'breached') =>
   state === 'breached' ? liveClock(['breached']) : { ...liveClock(['at_risk']), $nor: liveClock(['breached']).$or };
 
-// For the queue's count strip: a ticket counts once, as breached if any clock is.
 export async function countLiveSla() {
   const [atRisk, breachedCount] = await Promise.all([
     Ticket.countDocuments(liveSlaFilter('at_risk')),
@@ -34,9 +31,6 @@ const LIST = 20;
 // ponytail: live lists read up to 500 open at-risk/breached tickets; page them if an org ever has more.
 const LIVE_MAX = 500;
 
-// The SLA screen (7.4). Compliance = resolved tickets in the range whose
-// resolution clock stopped on time (state 'met': met at or before dueAt, pauses
-// included) ÷ all resolved tickets in the range. Business minutes throughout.
 export async function slaSummary(range: keyof typeof RANGES, now = new Date()) {
   const days = RANGES[range];
   const from = new Date(now.getTime() - days * DAY_MS);
@@ -45,7 +39,7 @@ export async function slaSummary(range: keyof typeof RANGES, now = new Date()) {
   const onTime = { $sum: { $cond: [{ $eq: ['$sla.resolution.state', 'met'] }, 1, 0] } };
 
   const [periods, org, live] = await Promise.all([
-    // The tenant plugin puts $match { orgId } first; each $or branch uses { orgId, '*.metAt' }.
+    // Each $or branch uses { orgId, '*.metAt' }.
     Ticket.aggregate<{
       byPriority: { _id: string; resolved: number; met: number }[];
       previous: { resolved: number; met: number }[];
@@ -76,7 +70,7 @@ export async function slaSummary(range: keyof typeof RANGES, now = new Date()) {
         },
       },
     ]),
-    // Organization has no tenant plugin: the id comes from the auth context.
+    // No tenant plugin: the id comes from auth.
     Organization.findById(getContext()!.orgId).select('settings.slaPolicies').lean(),
     Ticket.find(liveClock(['at_risk', 'breached'])).limit(LIVE_MAX),
   ]);
@@ -98,7 +92,6 @@ export async function slaSummary(range: keyof typeof RANGES, now = new Date()) {
   const resolved = rows.reduce((n, r) => n + r.resolved, 0);
   const met = rows.reduce((n, r) => n + r.resolved - r.breached, 0);
 
-  // Each live ticket under its worst running clock: breached first, then least time left.
   const { names, cal } = await lookupsFor(live);
   const items = live.map((t) => {
     const progress = withProgress(t.toObject().sla as Sla, now, cal!);

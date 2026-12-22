@@ -13,7 +13,7 @@ const slaRouter = Router();
 slaRouter.use(auth, tenancy, rbac('manager'), rateLimit());
 
 slaRouter.get('/summary', validate({ query: summaryQuery }), async (req, res) => {
-  // validate() has replaced req.query with the parsed output (range defaults to 30d).
+  // validate() replaced req.query with the parsed query.
   res.json(await slaSummary((req.query as { range: keyof typeof RANGES }).range));
 });
 
