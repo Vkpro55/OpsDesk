@@ -30,6 +30,17 @@ devRouter.post(
   },
 );
 
+// Answers after `ms`, to watch a shutdown wait for an in-flight request.
+devRouter.get(
+  '/slow',
+  validate({ query: z.object({ ms: z.coerce.number().int().min(0).max(60_000).default(5000) }) }),
+  async (req, res) => {
+    const { ms } = req.query as unknown as { ms: number };
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    res.json({ ms });
+  },
+);
+
 // Throws on purpose: the error should reach Sentry with the requestId the logs show.
 devRouter.get('/boom', () => {
   throw new Error('Deliberate error from /dev/boom');

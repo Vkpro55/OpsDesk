@@ -16,4 +16,26 @@ What the proxy or load balancer in front must do for `/socket.io/`:
 
 **The worker emits through Redis (M6).** The job worker holds no socket connections and has no HTTP server. It publishes through `@socket.io/redis-emitter` (`server/src/jobs/emitter.ts`) on the same Redis, and the API servers' adapter delivers those emits to browsers exactly like their own.
 
-**Rolling deploy.** On `SIGTERM` an API server stops accepting new connections, then closes Socket.io (`closeSockets`): its clients are disconnected, and pending Redis work (presence, viewers, notifications) finishes before the Redis clients are closed. In-flight HTTP requests finish, then the process exits (`server/src/lifecycle/shutdown.ts`). Each disconnected browser reconnects on its own, and the load balancer sends it to a server that is still up. On that connect the client joins its ticket again with `lastSeq` and gets every event it missed in the gap, or is told to refetch over REST (`socket-events.md`, "Resync"). Lists and notifications refetch over REST. Nothing changes for the user beyond the "Reconnecting…" badge.
+## Graceful shutdown
+Both processes handle `SIGTERM` (and `SIGINT`). Each also sets a 25 s timer (`server/src/lifecycle/forceExit.ts`); if closing takes longer, it logs why and exits 1. That is just under the 30 s the host waits before killing it (`stop_grace_period: 30s` in docker-compose.yml). Keep the host's grace period above 25 s.
+
+**API** (`server/src/lifecycle/shutdown.ts`), in this order:
+1. `/health/ready` answers 503 `shutting_down`, so the load balancer stops sending traffic.
+2. `server.close()`: no new connections; in-flight requests finish.
+3. Socket.io closes (`closeSockets`): clients are disconnected, and pending Redis work (presence, viewers, notifications) finishes.
+4. Queues, MongoDB, Redis and Sentry close, once the last request is done.
+5. Exit 0 (1 if something failed).
+
+**Worker** (`server/src/worker.ts`): `worker.close()` stops taking jobs and waits for the active ones, then the heartbeat, dead letters, queues, MongoDB, Redis and Sentry close, and the process exits 0. A worker killed outright (`kill -9`, a crash, the 25 s timer) loses nothing: its jobs' locks expire (30 s) and BullMQ's stalled-job check gives them to a worker again. Processors are idempotent, so a second run is safe. A job longer than 25 s is cut off by the timer and runs again the same way.
+
+**Checked on 2026-12-22** with the server image in Linux containers (`docker stop -t 30` sends SIGTERM; `docker kill` sends SIGKILL):
+
+| Test | Result |
+|---|---|
+| `GET /dev/slow?ms=10000`, SIGTERM to the API 2 s in | the request got 200 at 10.0 s, then "API stopped", exit code 0; `docker stop` took 10 s |
+| 20 s `dev.sleep` job, SIGTERM to the worker 3 s in | "worker stopping" at 04:32:50, "dev.sleep finished" and "job completed" at 04:33:07, "worker stopped", exit code 0; `docker stop` took 17 s |
+| 20 s job, SIGKILL to the worker about 4 s in, then restart | exit code 137; the job started again at 04:34:59 (lock expired, stalled check) and completed at 04:35:19 |
+
+`server/src/tests/shutdown.test.ts` checks the API order on every test run: readiness 503 at once, new connections refused, the in-flight request answered 200, then exit 0.
+
+**Rolling deploy.** Each browser disconnected in step 3 reconnects on its own, and the load balancer sends it to a server that is still up. On that connect the client joins its ticket again with `lastSeq` and gets every event it missed in the gap, or is told to refetch over REST (`socket-events.md`, "Resync"). Lists and notifications refetch over REST. Nothing changes for the user beyond the "Reconnecting…" badge.

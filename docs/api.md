@@ -70,6 +70,7 @@ Every limited response carries `RateLimit-Remaining` (the lower of the user's an
 | POST | `/dev/jobs/sleep` | customer, dev only | – |
 | POST | `/dev/flaky-webhook` | public, dev only | – |
 | GET | `/dev/boom` | public, dev only | – |
+| GET | `/dev/slow` | public, dev only | – |
 
 ## Examples
 Sign up (a new org and its owner):
@@ -167,7 +168,7 @@ RateLimit-Remaining: 0
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/health/live` | public | Process is up |
-| GET | `/health/ready` | public | Mongo + Redis reachable: 200 `{ status: 'ok', workers }` (`workers` = live job worker processes; 0 still counts as ready), else 503 |
+| GET | `/health/ready` | public | Mongo + Redis reachable: 200 `{ status: 'ok', workers }` (`workers` = live job worker processes; 0 still counts as ready), else 503 `{ status: 'error' }`. From the moment the server gets `SIGTERM`: 503 `{ status: 'shutting_down' }` while in-flight requests finish |
 
 ## Auth
 | Method | Path | Auth | Body | Response |
@@ -310,6 +311,7 @@ Any 2xx answer is success. Anything else, a network error, or no answer within 1
 |---|---|---|---|
 | POST | `/dev/jobs/sleep` | `{ ms?: 0..60000 }` (default 5000) | 202 `{ jobId, requestId }`. Adds a `dev.sleep` job to `report-generation`, to watch the worker log it with this requestId and to try a shutdown mid-job |
 | POST | `/dev/flaky-webhook?key=&fails=` | any (no auth) | 502 for the first `fails` (0..20, default 3) calls with this `key` (default `default`), then 200. Point `webhookUrl` here to watch the worker retry a delivery. Counts live in memory until the server restarts |
+| GET | `/dev/slow?ms=` | – | 200 `{ ms }` after `ms` (0..60000, default 5000) milliseconds. To watch a shutdown wait for an in-flight request |
 | GET | `/dev/boom` | – | Always `500 INTERNAL_ERROR`. Throws on purpose, to check that the error reaches Sentry tagged with the same `requestId` as the response and the log line |
 
 ## Invites (public)

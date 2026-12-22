@@ -7,6 +7,7 @@ import { processors } from './jobs/processors/index.js';
 import { closeQueues } from './jobs/queues.js';
 import { registerSchedules, SCHEDULES } from './jobs/schedules.js';
 import { startHeartbeat, startWorkers } from './jobs/workers.js';
+import { exitIfStuck } from './lifecycle/forceExit.js';
 import { connectDB } from './utils/db.js';
 import { logger } from './utils/logger.js';
 import redis from './utils/redis.js';
@@ -29,6 +30,9 @@ async function stop(signal: NodeJS.Signals) {
   if (stopping) return;
   stopping = true;
   logger.info({ signal }, 'worker stopping, finishing active jobs');
+  // ponytail: a job longer than this is cut off; BullMQ sees it stalled and another
+  // worker runs it again (processors are idempotent). Raise with the host's grace period.
+  exitIfStuck('worker');
   try {
     await Promise.all(workers.map((w) => w.close()));
     await stopHeartbeat();
