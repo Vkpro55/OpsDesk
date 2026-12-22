@@ -1,11 +1,10 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button, LinkButton } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
 import { Tabs } from '../components/ui/Tabs'
-import { tabCount, type PortalTab } from '../features/tickets/tickets'
+import { PORTAL_TABS, tabCount, type PortalTab } from '../features/tickets/tickets'
 import { useMyTickets } from '../features/tickets/useTickets'
 import { capitalize, timeAgo } from '../lib/format'
 
@@ -16,8 +15,10 @@ const EMPTY: Record<PortalTab, string> = {
 }
 
 export function MyTickets() {
-  const [tab, setTab] = useState<PortalTab>('open')
-  const { counts, page, loadingMore, loadMore } = useMyTickets(tab)
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  const tab: PortalTab = asked && asked in PORTAL_TABS ? (asked as PortalTab) : 'open'
+  const { counts, page, loadingMore, loadMore, moreFailed } = useMyTickets(tab)
 
   return (
     <main className="mx-auto flex w-full max-w-220 flex-col gap-6 px-4 py-8">
@@ -27,7 +28,7 @@ export function MyTickets() {
         <Tabs
           label="Ticket status"
           active={tab}
-          onChange={setTab}
+          onChange={(id) => setParams({ tab: id })}
           tabs={(['open', 'resolved', 'all'] as const).map((id) => ({
             id,
             label: capitalize(id),
@@ -66,6 +67,7 @@ export function MyTickets() {
               ))}
             </ul>
           )}
+          {moreFailed && <FormError message="We couldn't load more tickets. Try again." />}
           {page.nextCursor && (
             <Button variant="secondary" onClick={loadMore} disabled={loadingMore} className="self-center">
               {loadingMore ? 'Loading…' : 'Show more'}

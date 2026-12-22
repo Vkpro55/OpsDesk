@@ -135,6 +135,7 @@ export function useMyTickets(tab: PortalTab) {
   const [counts, refreshCounts] = useCounts()
   const [page, setPage] = useState<PageState>()
   const [loadingMore, setLoadingMore] = useState(false)
+  const [moreFailed, setMoreFailed] = useState<PortalTab>()
 
   const [version, setVersion] = useState(0)
   useOnReconnect(() => {
@@ -158,16 +159,17 @@ export function useMyTickets(tab: PortalTab) {
   async function loadMore() {
     if (!current || 'error' in current || !current.nextCursor) return
     setLoadingMore(true)
+    setMoreFailed(undefined)
     try {
       const next = await fetchPage(tab, current.nextCursor)
       setPage({ tab, items: [...current.items, ...next.items], nextCursor: next.nextCursor })
     } catch {
-      setPage({ tab, error: true })
+      setMoreFailed(tab)
     }
     setLoadingMore(false)
   }
 
-  return { counts, page: current, loadingMore, loadMore }
+  return { counts, page: current, loadingMore, loadMore, moreFailed: moreFailed === tab }
 }
 
 export function useTicketExport() {
