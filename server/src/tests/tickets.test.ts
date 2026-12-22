@@ -446,8 +446,8 @@ const link = (who: Who, id: string, ticketId: string) =>
 const bodies = async (who: Who, id: string) =>
   (await thread(who, id)).filter((i) => i.kind === 'message').map((i) => i.body);
 
-it('merge: messages move, tags combine, source closes with events on both and frees its load; guards', async () => {
-  const source = (await create(acme.ann)).body.id as string;
+it('merge: the request and messages move, tags combine, source closes with events on both and frees its load; guards', async () => {
+  const source = (await create(acme.ann, { description: 'Charged twice this month.' })).body.id as string;
   const target = (await create(acme.ann)).body.id as string;
   const bobs = (await create(acme.bob)).body.id as string;
   await post(acme.ann, source, { body: 'Same problem again' });
@@ -468,11 +468,12 @@ it('merge: messages move, tags combine, source closes with events on both and fr
   expect(res.body).toMatchObject({ status: 'closed', mergedInto: target });
   expect(await load(acmeId, acme.agent)).toBe(loadBefore - 1);
   expect(await bodies(acme.agent, target)).toEqual([
+    'Charged twice this month.',
     'Same problem again',
     'Duplicate of the other one',
   ]);
   expect(await bodies(acme.agent, source)).toEqual([]);
-  expect(await bodies(acme.ann, target)).toEqual(['Same problem again']);
+  expect(await bodies(acme.ann, target)).toEqual(['Charged twice this month.', 'Same problem again']);
   expect((await get(acme.agent, target)).body.tags).toEqual(['billing', 'dup']);
   expect((await seqs(source)).slice(-2).map(([, type]) => type)).toEqual([
     'ticket.merged',

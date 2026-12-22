@@ -12,7 +12,6 @@ interface Props {
   onClose: () => void
 }
 
-// Native <dialog> + showModal(): focus trap, Esc and backdrop come from the browser.
 export function MergeDialog({ ticket, initialMode, relate, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [mode, setMode] = useState(initialMode)
@@ -34,7 +33,6 @@ export function MergeDialog({ ticket, initialMode, relate, onClose }: Props) {
 
   const list = candidates && 'items' in candidates ? rankCandidates(ticket, candidates.items, search, mode) : []
   const target = list.find((t) => t.id === picked)
-  // The state machine has no in_progress → closed, and merging closes the source.
   const blocked = mode === 'merge' && !ticket.allowedMoves.includes('closed')
 
   const explanation = blocked

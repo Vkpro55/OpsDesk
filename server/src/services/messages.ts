@@ -47,7 +47,6 @@ export const toEventDTO = (e: EventDoc) => ({
   createdAt: e.createdAt,
 });
 
-// The only code that reads messages for display. Customers get public items only.
 export async function listForViewer(ticketId: string) {
   const me = viewer();
   await findVisibleTicket(ticketId, me);
@@ -81,7 +80,6 @@ export async function listForViewer(ticketId: string) {
   return { items };
 }
 
-// Replies that move the ticket on their own. Internal notes never do.
 function autoMove(status: TicketStatus, me: Viewer, visibility: Visibility) {
   if (visibility === 'internal') return null;
   const to: TicketStatus | null =
@@ -100,7 +98,7 @@ function autoMove(status: TicketStatus, me: Viewer, visibility: Visibility) {
 async function assertStaffMentions(orgId: string, mentions: string[]) {
   const ids = [...new Set(mentions)];
   if (!ids.length) return;
-  // Membership has no tenant plugin (ADR-017): filter orgId by hand.
+  // No tenant plugin: filter orgId by hand.
   const staff = await Membership.countDocuments({
     orgId,
     userId: { $in: ids },

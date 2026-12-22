@@ -4,14 +4,10 @@ import { cn } from '../lib/cn'
 import { fileSize } from '../lib/format'
 
 interface Props {
-  // dropzone: the New ticket form. button: "Attach file" in a reply box.
   variant: 'dropzone' | 'button'
 }
 
-// A native <input type="file" name="files">, so the files travel in the form's
-// FormData. The chosen list lives in the input; this state only mirrors it for
-// the chips. ponytail: the form resets after every submit (React), so files must
-// be chosen again after a failed send.
+// ponytail: React resets the form after submit; a failed send loses the files.
 export function FilePicker({ variant }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
@@ -29,7 +25,7 @@ export function FilePicker({ variant }: Props) {
     return () => form?.removeEventListener('reset', clear)
   }, [])
 
-  // Puts `next` into the input, unless it breaks the rules (then keeps the old list).
+  // The input holds the files the form sends.
   const choose = (next: File[]) => {
     const why = fileProblem(next)
     setProblem(why)

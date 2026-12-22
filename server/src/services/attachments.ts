@@ -41,10 +41,7 @@ export const toAttachmentDTO = (a: AttachmentDoc) => ({
 
 export const filePath = (storageKey: string) => resolve(config.uploadDir, storageKey);
 
-// One check job per file, after the ticket or message is saved. A failed add is
-// logged, not thrown: the files are saved and the request succeeded.
-// ponytail: an attachment whose job was never added stays "processing"; a sweep
-// for old processing attachments would requeue them.
+// ponytail: a job that failed to queue stays "processing"; add a requeue sweep.
 export async function queueAttachmentChecks(ticketId: string, messageId: string | null, attachmentIds: string[]) {
   for (const attachmentId of attachmentIds)
     await enqueue(
@@ -55,7 +52,6 @@ export async function queueAttachmentChecks(ticketId: string, messageId: string 
     ).catch((err) => logger.error({ err, attachmentId }, 'could not queue attachment check'));
 }
 
-// The first bytes of each allowed type. Text: no NUL byte and valid UTF-8.
 const SIGNATURES: Record<string, number[]> = {
   'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
   'image/jpeg': [0xff, 0xd8, 0xff],
@@ -66,7 +62,7 @@ export function bytesMatch(contentType: string, head: Uint8Array) {
   if (contentType === 'text/plain') {
     if (head.includes(0)) return false;
     try {
-      // stream: true, so a character cut at the end of the sample isn't an error.
+      // stream: a character cut at the end is fine.
       new TextDecoder('utf-8', { fatal: true }).decode(head, { stream: true });
       return true;
     } catch {
@@ -87,8 +83,7 @@ async function readHead(path: string, bytes = 8192) {
   }
 }
 
-// attachment-processing processor, in the ticket's org context. Idempotent:
-// only an attachment still "processing" is checked and changed.
+// Idempotent: only "processing" attachments change.
 export async function checkAttachment(job: { ticketId: string; messageId: string | null; attachmentId: string }) {
   const { ticketId, messageId, attachmentId } = job;
   const Model = messageId ? Message : Ticket;
@@ -101,7 +96,6 @@ export async function checkAttachment(job: { ticketId: string; messageId: string
   const path = filePath(attachment.storageKey);
   const ok = bytesMatch(attachment.contentType, await readHead(path));
   const status = ok ? 'ready' : 'rejected';
-  // updateOne on Model (Message | Ticket): one filter shape works for both.
   await (Model as typeof Message).updateOne(
     { _id: doc._id, attachments: { $elemMatch: { _id: attachmentId, status: 'processing' } } },
     { $set: { 'attachments.$.status': status } },
@@ -116,8 +110,6 @@ export async function checkAttachment(job: { ticketId: string; messageId: string
   return { status };
 }
 
-// For downloads: the viewer must be able to see the ticket, and customers never
-// get a file from an internal note. Only checked files are served.
 export async function findAttachment(ticketId: string, attachmentId: string) {
   const me = viewer();
   const ticket = await findVisibleTicket(ticketId, me);

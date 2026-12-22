@@ -218,7 +218,7 @@ export function useTicket(id: string) {
           if (cur.status === 'ready' && cur.ticket.id === ticket.id && cur.ticket.seq > ticket.seq) return
           show({ status: 'ready', ticket, items })
         },
-        (err) => show({ status: err instanceof ApiError && err.status === 404 ? 'notFound' : 'error' }),
+        (err) => show({ status: err instanceof ApiError && [400, 404].includes(err.status) ? 'notFound' : 'error' }),
       ),
     [id, show],
   )

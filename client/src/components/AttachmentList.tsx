@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { downloadAttachment, type Attachment } from '../features/tickets/tickets'
 import { fileSize } from '../lib/format'
 
-// File chips under a message: "receipt.png · 182 KB". Only checked files download.
 export function AttachmentList({ ticketId, attachments }: { ticketId: string; attachments: Attachment[] }) {
   const [failed, setFailed] = useState<string>()
   if (!attachments.length) return null

@@ -126,7 +126,7 @@ it('each org counts on its own counter', async () => {
     Counter.findOneAndUpdate(
       { key: 'ticketNumber' },
       { $inc: { value: 1 } },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     ).exec();
   await asA(next);
   const a = await asA(next);

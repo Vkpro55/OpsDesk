@@ -59,7 +59,7 @@ export async function updateSettings({ name, ...settings }: SettingsPatch) {
   const org = await Organization.findByIdAndUpdate(
     orgId,
     { $set },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   );
   return toDto(org!);
 }

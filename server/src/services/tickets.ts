@@ -55,8 +55,6 @@ export interface Lookups {
   now: Date;
 }
 
-// What toTicketDTO needs besides the tickets (all from one org): userId -> name
-// for every requester and assignee (plus `more`), and the org's SLA calendar.
 export async function lookupsFor(tickets: TicketDoc[], more: unknown[] = []): Promise<Lookups> {
   const ids = [...tickets.flatMap((t) => [t.requesterId, t.assigneeId]), ...more].filter(Boolean);
   const orgId = tickets[0]?.get('orgId');
@@ -92,7 +90,6 @@ export const toTicketDTO = (t: TicketDoc, v: Viewer, { names, cal, now }: Lookup
   attachments: t.attachments.map(toAttachmentDTO),
   createdAt: t.createdAt,
   updatedAt: t.updatedAt,
-  // Staff only. Each clock also gets leftMin and usedPct as of now (ADR-027).
   ...(v.role !== 'customer' && {
     sla: t.sla?.resolution?.dueAt && cal ? withProgress(t.toObject().sla as Sla, now, cal) : (t.sla ?? null),
   }),
@@ -100,7 +97,7 @@ export const toTicketDTO = (t: TicketDoc, v: Viewer, { names, cal, now }: Lookup
 
 async function resolveRequester(me: Viewer & { orgId: string }, id?: string) {
   if (me.role === 'customer' || !id || id === me.userId) return me.userId;
-  // Membership has no tenant plugin (ADR-017): filter orgId by hand.
+  // No tenant plugin: filter orgId by hand.
   const isCustomer = await Membership.exists({
     orgId: me.orgId,
     userId: id,
@@ -116,7 +113,7 @@ async function resolveRequester(me: Viewer & { orgId: string }, id?: string) {
   return id;
 }
 
-// Membership has no tenant plugin (ADR-017): every query below filters orgId by hand.
+// No tenant plugin: filter orgId by hand below.
 async function staffName(orgId: string, userId: string) {
   const isStaff = await Membership.exists({
     orgId,
@@ -133,8 +130,7 @@ async function staffName(orgId: string, userId: string) {
   return (await User.findById(userId).select('name'))!.name;
 }
 
-// Call inside a transaction. Online agents first; when none is online, any
-// active agent, so the ticket still gets an owner who sees it on return.
+// Call inside a transaction.
 async function pickAgent(orgId: string, mode: AutoAssignMode) {
   const active = { orgId, role: 'agent', status: 'active' } as const;
   const online = await onlineUserIds(orgId);
@@ -160,13 +156,12 @@ async function pickFrom(
   const turn = await Counter.findOneAndUpdate(
     { key: 'roundRobin' },
     { $inc: { value: 1 } },
-    { new: true, upsert: true },
+    { returnDocument: 'after', upsert: true },
   );
   return String(all[(turn!.value - 1) % all.length]!.userId);
 }
 
-// A ticket counts toward its assignee's openTicketCount while it's open,
-// in progress or waiting. Call inside the same transaction as the change.
+// Call inside the change's transaction.
 async function shiftLoad(orgId: string, from: string | null, to: string | null) {
   if (from === to) return;
   if (from)
@@ -225,7 +220,7 @@ export async function createTicket({ requesterId, ...input }: NewTicket, uploads
     const counter = await Counter.findOneAndUpdate(
       { key: 'ticketNumber' },
       { $inc: { value: 1 } },
-      { new: true, upsert: true },
+      { returnDocument: 'after', upsert: true },
     );
     const assigneeId = mode === 'off' ? null : await pickAgent(me.orgId, mode);
     const ticket = await Ticket.create({
@@ -272,8 +267,6 @@ export async function findVisibleTicket(id: string, me: Viewer) {
   return ticket;
 }
 
-// The detail view also gets number, subject and status of the merge target and
-// linked tickets, limited to the ones the viewer may open.
 export async function getTicket(id: string) {
   const me = viewer();
   const ticket = await findVisibleTicket(id, me);
@@ -294,7 +287,6 @@ export async function getTicket(id: string) {
   };
 }
 
-// Sockets and notifications only ever hear about committed changes.
 const publishAfterCommit = (ticket: TicketDoc, events: EventDoc[]) =>
   onCommit(() => {
     void emitTicketEvents(ticket, events);
@@ -308,12 +300,7 @@ export interface Change {
   visibility: (typeof VISIBILITIES)[number];
 }
 
-// Call inside a transaction, with `ticket` read in it. One event per change,
-// numbered from the ticket's seq; a concurrent change to the same ticket
-// write-conflicts and retries. Every status and assignee change goes through
-// here, so this is also the one place that keeps openTicketCount right and
-// that sends the change to sockets (after commit).
-// `me.userId` null = the system (a scheduled job): events get no actor.
+// In a transaction. All status/assignee changes go here.
 export async function recordChanges(
   ticket: TicketDoc,
   me: { orgId: string; userId: string | null; role?: Role },
@@ -333,7 +320,7 @@ export async function recordChanges(
       $inc: { seq: changes.length },
       $set: { ...$set, lastActivityAt: now, ...(sla && { sla }) },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
   await shiftLoad(me.orgId, loadOwner(ticket), loadOwner(updated!));
   const first = updated!.seq - changes.length + 1;
@@ -349,8 +336,7 @@ export async function recordChanges(
   return updated!;
 }
 
-// The ticket's SLA clocks after this update, or null when they don't change
-// (ADR-009, ADR-025). Same transaction as the change itself.
+// Same transaction as the change.
 async function slaAfter(
   ticket: TicketDoc,
   me: { orgId: string; role?: Role },
@@ -390,9 +376,7 @@ export async function changeStatus(id: string, to: TicketStatus) {
   return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
-// Scheduled autoclose (6.6, ADR-022), in the ticket's org context. Closes
-// through the state machine as the system, and only if the ticket is still
-// in `from` and idle since `idleBefore` (a reply may have arrived meanwhile).
+// Re-check: a reply may have arrived meanwhile.
 export async function autoCloseTicket(id: string, from: TicketStatus, idleBefore: Date) {
   const orgId = getContext()!.orgId!;
   return withTransaction(async () => {
@@ -411,11 +395,8 @@ export async function autoCloseTicket(id: string, from: TicketStatus, idleBefore
 
 export type SlaClockName = 'firstResponse' | 'resolution';
 
-// The breach check (7.3), in the ticket's org context: moves one clock to at_risk
-// or breached only if it is still in one of `from` and past `field` (state and
-// time are in the filter), so two workers or a retry can't do it twice. The
-// internal event carries it to the staff view, the bell and webhooks after
-// commit. Not lastActivityAt: the clock moving isn't activity (autoclose).
+// State and time in the filter: retries no-op.
+// No lastActivityAt: it would delay autoclose.
 export async function markSla(
   id: string,
   clock: SlaClockName,
@@ -428,7 +409,7 @@ export async function markSla(
     const updated = await Ticket.findOneAndUpdate(
       { _id: id, [`sla.${clock}.state`]: { $in: from }, [`sla.${clock}.${field}`]: { $lte: now } },
       { $set: { [`sla.${clock}.state`]: to }, $inc: { seq: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!updated) return false;
     const written = await TicketEvent.insertMany([
@@ -446,8 +427,6 @@ export async function markSla(
   });
 }
 
-// Agents may only take an unassigned ticket or let go of their own;
-// managers and owners may assign anyone (roles table).
 export async function assignTicket(id: string, assigneeId: string | null) {
   const me = viewer();
   const toName = assigneeId ? await staffName(me.orgId, assigneeId) : null;
@@ -477,8 +456,6 @@ export interface TicketEdit {
   tags?: string[];
 }
 
-// Staff only (route). Tags arrive trimmed, lowercased and de-duplicated (zod).
-// Status is not editable here: it only moves through changeStatus.
 export async function editTicket(id: string, edit: TicketEdit) {
   const me = viewer();
   if (edit.category !== undefined) {
@@ -512,10 +489,6 @@ export async function editTicket(id: string, edit: TicketEdit) {
   return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
-// All or nothing: messages move, tags combine, the source closes (through the
-// state machine, so an in-progress source must be moved first) and both tickets
-// get an event. Same requester only: otherwise one customer's messages would
-// show up in another customer's ticket. Different requesters → link instead.
 export async function mergeTickets(id: string, targetId: string) {
   const me = viewer();
   if (id === targetId)
@@ -538,6 +511,15 @@ export async function mergeTickets(id: string, targetId: string) {
       { ticketId: source._id },
       { $set: { ticketId: target._id } },
     );
+    // ponytail: files still processing at merge stay processing in this copy; the source keeps them.
+    await Message.create({
+      ticketId: target._id,
+      authorId: source.requesterId,
+      body: source.description,
+      visibility: 'public',
+      attachments: source.attachments,
+      createdAt: source.createdAt,
+    });
     const tags = [...new Set([...target.tags, ...source.tags])];
     await recordChanges(
       target,
@@ -545,7 +527,7 @@ export async function mergeTickets(id: string, targetId: string) {
       [
         {
           type: 'ticket.merged_in',
-          payload: { from: id, fromNumber: source.number, messages: moved.modifiedCount },
+          payload: { from: id, fromNumber: source.number, messages: moved.modifiedCount + 1 },
           visibility: 'public',
         },
       ],
@@ -574,7 +556,6 @@ const linkChange = (other: TicketDoc): Change => ({
   visibility: 'internal',
 });
 
-// Both tickets list each other; no status change. Already linked = no-op.
 export async function linkTickets(id: string, otherId: string) {
   const me = viewer();
   if (id === otherId)
@@ -593,8 +574,8 @@ export async function linkTickets(id: string, otherId: string) {
   return toTicketDTO(ticket, me, await lookupsFor([ticket]));
 }
 
-// Call inside a transaction: a removed member's open tickets go back to Unassigned.
-// ponytail: one write per ticket; fine for one person's open queue, batch if it gets big.
+// Call inside a transaction.
+// ponytail: one write per ticket; batch if one person's queue gets big.
 export async function unassignOpenTickets(userId: string) {
   const me = viewer();
   const tickets = await Ticket.find({
@@ -609,7 +590,6 @@ export async function unassignOpenTickets(userId: string) {
 
 type Bucket = { status: TicketStatus; assignee: 'none' | 'me' | 'other' };
 
-// One aggregation for every count on the queue and the portal tabs.
 // ponytail: counts the org's whole index per call; cache in Redis (M8) if the queue page gets slow.
 export async function countTickets() {
   const me = viewer();
@@ -652,8 +632,7 @@ export async function countTickets() {
   };
 }
 
-// Cursor = "<updatedAt ms>_<id>" of the last item; the next page is everything
-// strictly older in (updatedAt desc, _id desc) order.
+// Cursor: "<updatedAt ms>_<id>" of the last item.
 export interface TicketFilters {
   cursor?: string;
   limit: number;
@@ -674,7 +653,7 @@ export interface TicketFilters {
 const MESSAGE_HITS = 5000;
 const SEARCH_TICKETS = 1000;
 
-// Tickets whose conversation mentions q. Customers search public replies only.
+// Customers search public replies only.
 async function ticketIdsFromMessages(q: string, me: Viewer) {
   const hits = await Message.find({
     $text: { $search: q },
@@ -686,8 +665,6 @@ async function ticketIdsFromMessages(q: string, me: Viewer) {
   return hits.map((m) => String(m.ticketId));
 }
 
-// The Mongo filter for a list's filters, from parsed values only. With q, also the
-// matching ids in rank order. Shared by the list and saved-view counts.
 export async function ticketFilter(f: Omit<TicketFilters, 'cursor' | 'limit' | 'sort'>, me = viewer()) {
   const and: QueryFilter<TicketDoc>[] = [];
   const base: QueryFilter<TicketDoc> = {};
@@ -700,13 +677,10 @@ export async function ticketFilter(f: Omit<TicketFilters, 'cursor' | 'limit' | '
   if (f.tags?.length) base.tags = { $all: f.tags };
   if (f.createdFrom || f.createdTo)
     base.createdAt = { ...(f.createdFrom && { $gte: f.createdFrom }), ...(f.createdTo && { $lt: f.createdTo }) };
-  // Customers never see SLA, so they can't filter by it either.
   if (f.slaState && me.role !== 'customer') and.push(liveSlaFilter(f.slaState));
   const filter = () => (and.length ? { ...base, $and: and } : base);
 
-  // Search, in two steps: subject/description hits (best score first), then tickets
-  // whose messages match. ($text inside an $or can't use the orgId-prefixed index:
-  // MongoDB drops the branch's orgId because the tenant filter repeats it on top.)
+  // Two queries: $text inside $or loses the orgId index.
   let ranked: string[] = [];
   if (f.q) {
     const [hits, fromMessages] = await Promise.all([

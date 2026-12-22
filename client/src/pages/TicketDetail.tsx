@@ -199,7 +199,7 @@ export function TicketDetail() {
 interface AssigneeProps {
   ticket: Ticket
   meId: string
-  // null = agent: may only take an unassigned ticket or drop their own.
+  // null for agents: they can't pick others.
   staff: { userId: string; name: string }[] | null
   assign: (assigneeId: string | null) => void
   busy: boolean
@@ -262,8 +262,7 @@ function TypingLines({ typers }: { typers: Typer[] }) {
   )
 }
 
-// Posting a note as a public reply is the worst bug this screen can have, so the
-// note mode changes the whole box: yellow, its own label and its own button text.
+// Note mode must look unmistakably different.
 function Composer({ requester, reply, action, pending, onTyping, staff }: ComposerProps) {
   const [mode, setMode] = useState<'public' | 'internal'>('public')
   const note = mode === 'internal'
@@ -356,7 +355,6 @@ interface SelectFieldProps {
   children: ReactNode
 }
 
-// Changes save as soon as a new option is picked.
 function SelectField({ label, value, disabled, onChange, children }: SelectFieldProps) {
   return (
     <label className="flex items-center justify-between gap-3 text-sm">
@@ -369,7 +367,6 @@ function SelectField({ label, value, disabled, onChange, children }: SelectField
 }
 
 function Tags({ tags, edit, busy }: { tags: string[]; edit: (change: TicketEdit) => void; busy: boolean }) {
-  // The server lowercases and trims too; doing it here only skips a pointless request.
   const add = (form: FormData) => {
     const tag = String(form.get('tag') ?? '').trim().toLowerCase()
     if (tag && !tags.includes(tag)) edit({ tags: [...tags, tag] })

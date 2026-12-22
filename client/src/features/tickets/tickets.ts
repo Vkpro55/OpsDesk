@@ -8,7 +8,6 @@ export const STATUSES = ['open', 'in_progress', 'waiting_on_customer', 'resolved
 export type Status = (typeof STATUSES)[number]
 export type Priority = 'urgent' | 'high' | 'medium' | 'low'
 
-// Files are checked by a job after upload: only 'ready' ones can be downloaded.
 export interface Attachment {
   id: string
   name: string
@@ -30,25 +29,21 @@ export interface Ticket {
   requesterName: string | null
   assigneeId: string | null
   assigneeName: string | null
-  // The "Move to" choices for the viewer, from the server's state machine.
   allowedMoves: Status[]
   mergedInto: string | null
   links: string[]
-  // GET /tickets/:id only: the merge target and linked tickets the viewer may open.
+  // Only GET /tickets/:id sends this.
   related?: { mergedInto: TicketRef | null; links: TicketRef[] }
   seq: number
   lastActivityAt: string
-  // Sent with the description.
   attachments: Attachment[]
   createdAt: string
   updatedAt: string
-  // Staff only; null on tickets made before SLA tracking.
   sla?: TicketSla | null
 }
 
 export type TicketRef = Pick<Ticket, 'id' | 'number' | 'subject' | 'status'>
 
-// PATCH /tickets/:id. Tags are sent whole; the server lowercases and de-duplicates them.
 export type TicketEdit = Partial<Pick<Ticket, 'priority' | 'category' | 'tags'>>
 
 export interface TicketPage {
@@ -56,8 +51,6 @@ export interface TicketPage {
   nextCursor: string | null
 }
 
-// unassigned / mine count open, in progress and waiting tickets only.
-// slaAtRisk / slaBreached: staff only.
 export type StatusCounts = Record<Status, number> & { unassigned: number; mine: number; slaAtRisk?: number; slaBreached?: number }
 
 export type ThreadItem =
@@ -90,11 +83,9 @@ const STATUS_LABEL: Record<Status, string> = {
   closed: 'Closed',
 }
 
-// Same data, friendlier word for the person we're waiting on.
 export const statusLabel = (status: Status, audience: Audience) =>
   audience === 'customer' && status === 'waiting_on_customer' ? 'Waiting on you' : STATUS_LABEL[status]
 
-// The one place priorities get their labels: Low–Urgent for customers, P4–P1 for staff (ADR-018).
 export const PRIORITIES: { value: Priority; label: string; code: string }[] = [
   { value: 'low', label: 'Low', code: 'P4' },
   { value: 'medium', label: 'Normal', code: 'P3' },
@@ -127,7 +118,6 @@ export interface TicketQuery {
 export const ticketsUrl = ({ status, assignee }: TicketQuery, cursor?: string) =>
   `/tickets?${new URLSearchParams({ status: status.join(','), ...(assignee && { assignee }), ...(cursor && { cursor }) })}`
 
-// message:created, note:created and ticket:updated, as the server sends them.
 export interface LiveEvent {
   ticketId: string
   seq: number
@@ -135,12 +125,11 @@ export interface LiveEvent {
   ticket?: Ticket
 }
 
-// These change `related`, which only GET /tickets/:id carries.
+// Only GET /tickets/:id carries `related`.
 const REFETCH_EVENTS = ['ticket.merged', 'ticket.merged_in', 'ticket.linked']
 
 type Live = { ticket: Ticket; items: ThreadItem[] }
 
-// attachment:updated: the check job finished. No seq: it changes no ticket state.
 export interface AttachmentUpdate {
   ticketId: string
   messageId: string | null
@@ -161,29 +150,24 @@ export function applyAttachmentUpdate({ ticket, items }: Live, u: AttachmentUpda
 
 const needsRefetch = (e: LiveEvent) => e.item?.kind === 'event' && REFETCH_EVENTS.includes(e.item.type)
 
-// One change can write several events, each carrying the final ticket: keep
-// this event's seq so the next one still applies.
+// Keep this seq: one change emits several.
 const step = ({ ticket, items }: Live, e: LiveEvent): Live => ({
   ticket: { ...(e.ticket ?? ticket), seq: e.seq, related: ticket.related },
   items: e.item && !items.some((i) => i.id === e.item!.id) ? [...items, e.item] : items,
 })
 
-// Live: apply only the next event (seq === ticket.seq + 1); older is a duplicate.
-// A gap means events were missed (a customer never gets internal ones): resync.
+// A seq gap means missed events: resync.
 export function applyLiveEvent(current: Live, e: LiveEvent): Live | 'ignore' | 'resync' {
   if (e.seq <= current.ticket.seq) return 'ignore'
   if (e.seq !== current.ticket.seq + 1 || needsRefetch(e)) return 'resync'
   return step(current, e)
 }
 
-// The ticket:join acknowledgement. With lastSeq: what was missed, or a request
-// to refetch over REST.
 export type JoinAck =
   | { ok: true; seq?: number; events?: { event: string; payload: LiveEvent }[]; resyncRequired?: true }
   | { error: { code: string; message: string } }
 
-// Replay: the server's list is complete for this viewer, so its gaps (hidden
-// internal events) are fine. Ends at the server's seq. `missed` = events applied.
+// Replay gaps are hidden internal events: fine.
 export function applyReplay(current: Live, ack: JoinAck): (Live & { missed: number }) | 'resync' {
   if ('error' in ack || ack.resyncRequired) return 'resync'
   let next = current
@@ -199,9 +183,7 @@ export function applyReplay(current: Live, ack: JoinAck): (Live & { missed: numb
 }
 
 
-// The list is newest activity first, so a changed ticket belongs at the top of
-// page 1; other pages just drop it. Stale updates (lower seq) are ignored.
-// belongs null (search results, ranked by the server): update the row where it is.
+// belongs null: search results, update in place.
 export function upsertQueueRow(items: Ticket[], t: Ticket, belongs: boolean | null, firstPage: boolean) {
   const old = items.find((i) => i.id === t.id)
   if (old && old.seq >= t.seq) return items
@@ -212,9 +194,7 @@ export function upsertQueueRow(items: Ticket[], t: Ticket, belongs: boolean | nu
 
 export type RelateMode = 'merge' | 'link'
 
-// Merge: only the requester's tickets that aren't closed (the server allows nothing else).
-// Link: the 100 most recently updated tickets.
-// ponytail: search filters those 100 in the browser; use the server's `q` once it exists (8.1).
+// ponytail: Link finds only the 100 newest; query the server's `q` for older ones.
 export const candidatesUrl = (requesterId: string, mode: RelateMode) =>
   `/tickets?${new URLSearchParams(
     mode === 'merge'
@@ -222,7 +202,6 @@ export const candidatesUrl = (requesterId: string, mode: RelateMode) =>
       : { limit: '100' },
   )}`
 
-// Search by number ("4829", "#48") or subject words; same requester first.
 export function rankCandidates(ticket: Ticket, items: Ticket[], search: string, mode: RelateMode) {
   const q = search.trim().toLowerCase().replace(/^#/, '')
   return items
@@ -235,7 +214,6 @@ export type ThreadRow =
   | { kind: 'message'; id: string; mine: boolean; name: string; at: string; body: string; attachments: Attachment[] }
   | { kind: 'activity'; id: string; text: string; at: string }
 
-// What a customer sees: their description first, then messages and status changes, oldest first.
 export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string): ThreadRow[] {
   const rows: ThreadRow[] = [
     {
@@ -269,11 +247,9 @@ export function customerThread(ticket: Ticket, items: ThreadItem[], meId: string
   return rows
 }
 
-// The scheduled autoclose (server ADR-022) has no actor: say why instead.
 export const autoCloseText = (from: Status) =>
   from === 'resolved' ? 'Closed automatically 3 days after it was resolved' : 'Closed automatically after 7 days without a reply'
 
-// The breach check's internal events (server 7.3); they have no actor.
 export const slaEventText = (type: 'sla.at_risk' | 'sla.breached', payload: unknown) =>
   `${(payload as { clock: string }).clock === 'firstResponse' ? 'First response' : 'Resolution'} SLA ${type === 'sla.at_risk' ? 'at risk: 80% of the target used' : 'breached'}`
 
@@ -290,7 +266,6 @@ export type StaffRow =
     }
   | { kind: 'activity'; id: string; text: string; at: string }
 
-// What staff see: everything, notes marked, status changes with who made them.
 export function staffThread(ticket: Ticket, items: ThreadItem[]): StaffRow[] {
   const requester = ticket.requesterName ?? 'Customer'
   const rows: StaffRow[] = [
@@ -377,7 +352,7 @@ export const MAX_FILES = 5
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
 export const FILE_ACCEPT = '.png,.jpg,.jpeg,.pdf,.txt'
 
-// The same rules the server checks: why these files can't be sent, if they can't.
+// Mirrors the server's upload rules.
 export function fileProblem(files: { name: string; size: number }[]) {
   if (files.length > MAX_FILES) return `Attach up to ${MAX_FILES} files.`
   const wrong = files.find((f) => !/\.(png|jpe?g|pdf|txt)$/i.test(f.name))
@@ -386,7 +361,7 @@ export function fileProblem(files: { name: string; size: number }[]) {
   if (big) return `${big.name} is over 10 MB.`
 }
 
-// The chosen files from a form's "files" input (an empty input gives a nameless File).
+// An empty input sends a nameless File.
 const chosenFiles = (form: FormData) =>
   form.getAll('files').filter((f): f is File => f instanceof File && f.name !== '')
 
@@ -400,7 +375,6 @@ const multipart = (fields: Record<string, string | string[]>, files: File[]) => 
 export const downloadAttachment = (ticketId: string, attachment: Attachment) =>
   download(`/tickets/${ticketId}/attachments/${attachment.id}`, attachment.name)
 
-// CSV of a queue tab, made by a job; a report_ready notification brings the link.
 export const requestExport = ({ status, assignee }: TicketQuery) =>
   post<{ id: string; status: 'pending' }>('/reports/tickets', { status, ...(assignee && { assignee }) })
 
@@ -432,7 +406,7 @@ export interface ReplyState extends FormErrors {
 
 export const emptyReply: ReplyState = { fieldErrors: {} }
 
-// The staff composer sends visibility; the customer form has none, so it's a public reply.
+// The customer form sends no visibility.
 export async function sendReply(ticketId: string, form: FormData): Promise<ReplyState> {
   const body = text(form, 'body')
   const visibility = text(form, 'visibility') || 'public'
@@ -447,8 +421,7 @@ export async function sendReply(ticketId: string, form: FormData): Promise<Reply
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// "@Rahul Kumar" in a note means Rahul's id. Longer names are matched first and
-// blanked out, so "@Raj Kumar" isn't also read as "@Raj".
+// Longest names first: "@Raj Kumar" isn't "@Raj".
 export function findMentions(body: string, staff: { userId: string; name: string }[]) {
   let text = body
   const ids: string[] = []
