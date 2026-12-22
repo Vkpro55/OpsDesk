@@ -50,7 +50,7 @@ Then point the dev domain in nginx at ports 3001 (client) and 4001 (`/api`, `/so
 
 ## CI/CD (`.github/workflows/ci-cd.yaml`)
 On every push to `main` (production) or `develop` (dev); one run at a time per branch:
-1. **lint** and **test** (in parallel): ESLint and `tsc`; then `npm test` for the server and the client. The test job runs Redis as a service container and starts MongoDB 8.2 as a single-node replica set in a step (transactions need one, and a service container cannot pass `--replSet`).
+1. **lint** and **test** (in parallel): ESLint and `tsc`; then `npm test` for the server and the client, then the Playwright browser tests (`npm run e2e` in `client/`, seeding `opsdesk_e2e` via `E2E_MONGO_URL`, using the runner's Chrome; traces and screenshots of failures are uploaded as the `e2e-results` artifact). The test job runs Redis as a service container and starts MongoDB 8.2 as a single-node replica set in a step (transactions need one, and a service container cannot pass `--replSet`).
 2. **build-server**, **build-client**: build both Docker images and push them to Docker Hub as `:latest` (main) or `:dev` (develop), and `:<commit sha>`.
 3. **deploy**: SSH to EC2, `cd ~/opsdesk` (main) or `~/opsdesk-dev` (develop), `docker compose pull`, `docker compose up -d`, `docker image prune -f`.
 

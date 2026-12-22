@@ -52,7 +52,7 @@ jobs:
   # Integration tests run against real MongoDB and Redis, as they do locally.
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     services:
       redis:
@@ -101,6 +101,21 @@ jobs:
         run: |
           npm ci
           npm test
+
+      # Uses the runner's installed Chrome.
+      - name: End-to-end tests
+        working-directory: client
+        env:
+          E2E_MONGO_URL: mongodb://localhost:27017/opsdesk_e2e?directConnection=true
+        run: npm run e2e
+
+      - name: Upload e2e traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: client/test-results
+          retention-days: 7
 
   build-server:
     needs: [lint, test]
