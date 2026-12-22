@@ -26,11 +26,11 @@ A separate dev/staging deployment with its own database and URL (guide step 11.3
 
 ## CI/CD (`.github/workflows/ci-cd.yaml`)
 On every push to `main` (one run at a time):
-1. **lint**: `npm ci`, ESLint and `tsc` for the server and the client.
+1. **lint** and **test** (in parallel): ESLint and `tsc`; then `npm test` for the server and the client. The test job runs Redis as a service container and starts MongoDB 8.2 as a single-node replica set in a step (transactions need one, and a service container cannot pass `--replSet`).
 2. **build-server**, **build-client**: build both Docker images and push them to Docker Hub as `:latest` and `:<commit sha>`.
 3. **deploy**: SSH to EC2, `docker compose pull`, `docker compose up -d`, `docker image prune -f`.
 
-A failed step stops the run, so a lint or type error never deploys. The test suites (`npm test`) run locally but not in CI yet: they need MongoDB (replica set) and Redis services in the job. To roll back, deploy an earlier `:<sha>` tag.
+A failed step stops the run, so a lint error, type error or failing test never deploys. To roll back, deploy an earlier `:<sha>` tag.
 
 ## Configuration
 Server (environment of the API and the worker; defaults in `server/src/config/config.ts`):

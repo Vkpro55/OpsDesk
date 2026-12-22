@@ -42,8 +42,61 @@ jobs:
           npm run lint
           npm run typecheck
 
+  # Integration tests run against real MongoDB and Redis, as they do locally.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGO_URL: mongodb://localhost:27017/opsdesk_ci?directConnection=true
+      REDIS_HOST: localhost
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      # Transactions need a replica set, and a service container can't pass --replSet to mongod.
+      - name: Start MongoDB (single-node replica set)
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:8.2 --replSet rs0 --bind_ip_all
+          until docker exec mongo mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok' > /dev/null 2>&1; do sleep 1; done
+          docker exec mongo mongosh --quiet --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
+          until [ "$(docker exec mongo mongosh --quiet --eval 'db.hello().isWritablePrimary')" = "true" ]; do sleep 1; done
+
+      - name: Test server
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: Test client
+        working-directory: client
+        run: |
+          npm ci
+          npm test
+
   build-server:
-    needs: lint
+    needs: [lint, test]
     runs-on: ubuntu-latest
 
     steps:
@@ -66,7 +119,7 @@ jobs:
             vinod057/opsdesk-server:${{ github.sha }}
 
   build-client:
-    needs: lint
+    needs: [lint, test]
     runs-on: ubuntu-latest
 
     steps:
