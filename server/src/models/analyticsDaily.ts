@@ -1,10 +1,7 @@
 import { Schema, model } from 'mongoose';
 import { tenantPlugin } from './plugins/tenant.js';
 
-// One org's numbers for one local day (9.2), written by the analytics-precompute
-// job. Finished days don't change, so the page adds these up instead of counting
-// tickets on every view. Created counts are by createdAt; resolved and SLA counts
-// by the day the resolution clock stopped.
+// Resolved/SLA counts use the day the clock stopped.
 const analyticsDailySchema = new Schema({
   date: { type: String, required: true }, // 'YYYY-MM-DD' in the org's timezone
   created: { type: Number, default: 0 },

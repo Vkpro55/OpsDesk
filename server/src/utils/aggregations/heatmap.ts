@@ -1,9 +1,7 @@
 import type { PipelineStage } from 'mongoose';
 import { createdIn, type Range } from './range.js';
 
-// Tickets created by weekday (1 = Monday … 7 = Sunday) and hour, in the org's
-// timezone: without it a ticket at 10:00 in India lands in the 04:00 column.
-// Only non-empty cells are returned.
+// In the org's timezone, or hours shift.
 export const heatmap = (range: Range, timezone: string): PipelineStage[] => [
   createdIn(range),
   {

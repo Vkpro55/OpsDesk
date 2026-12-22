@@ -1,18 +1,19 @@
-import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { Panel, Stat } from '../components/Panel'
 import { FormError } from '../components/ui/FormError'
 import { Select } from '../components/ui/Select'
-import { barPct, heatGrid, shareText, weekLabel, type AnalyticsRange } from '../features/analytics/analytics'
-import { useAnalytics } from '../features/analytics/useAnalytics'
+import { barPct, heatGrid, shareText, weekLabel, type Analytics as AnalyticsData } from '../features/analytics/analytics'
 import { minutes, percent, RANGES } from '../features/sla/sla'
 import { priorityLabel } from '../features/tickets/tickets'
+import { usePolledGet } from '../hooks/usePolledGet'
 import { cn } from '../lib/cn'
 import { capitalize, timeAgo } from '../lib/format'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+// The precompute job runs every 15 min.
+const REFRESH_MS = 5 * 60_000
 
-// Label rows with a thin bar under each, longest = full width.
 function Bars({ rows, empty }: { rows: { label: string; value: string; pct: number }[]; empty: string }) {
   if (!rows.length) return <p className="text-sm text-fg-muted">{empty}</p>
   return (
@@ -36,8 +37,9 @@ const th = 'py-1.5 text-xs font-medium text-fg-subtle'
 const td = 'border-t border-border py-2'
 
 export function Analytics() {
-  const [range, setRange] = useState<AnalyticsRange>('30d')
-  const state = useAnalytics(range)
+  const [params, setParams] = useSearchParams()
+  const range = RANGES.find((r) => r.id === params.get('range'))?.id ?? '30d'
+  const { state } = usePolledGet<AnalyticsData>(`/analytics?range=${range}`, REFRESH_MS)
   const label = RANGES.find((r) => r.id === range)!.label
 
   return (
@@ -49,7 +51,7 @@ export function Analytics() {
             {state.status === 'ready' && (
               <span className="text-xs text-fg-subtle">Pre-computed · refreshed {timeAgo(state.data.computedAt)}</span>
             )}
-            <Select aria-label="Range" value={range} onChange={(e) => setRange(e.target.value as AnalyticsRange)}>
+            <Select aria-label="Range" value={range} onChange={(e) => setParams({ range: e.target.value })}>
               {RANGES.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.label}

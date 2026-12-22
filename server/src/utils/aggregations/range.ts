@@ -1,4 +1,4 @@
-// A report's time window: from inclusive, to exclusive (UTC instants).
+// from inclusive, to exclusive (UTC).
 export interface Range {
   from: Date;
   to: Date;

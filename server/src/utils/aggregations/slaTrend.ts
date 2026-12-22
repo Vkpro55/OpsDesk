@@ -1,8 +1,7 @@
 import type { PipelineStage } from 'mongoose';
 import { resolvedIn, type Range } from './range.js';
 
-// Weekly SLA compliance (weeks start Monday, org local time): resolution clocks that
-// stopped in the week, met on time ÷ all of them. Same definition as the SLA screen.
+// Same definition as the SLA screen.
 export const slaTrend = (range: Range, timezone: string): PipelineStage[] => [
   resolvedIn(range),
   {

@@ -9,7 +9,6 @@ const analyticsQuery = z
   .object({ range: z.enum(Object.keys(ANALYTICS_RANGES) as [AnalyticsRange]).default('30d') })
   .strict();
 
-// "View team analytics": manager and above.
 const analyticsRouter = Router();
 analyticsRouter.use(auth, tenancy, rbac('manager'), rateLimit(), rateLimit('expensive'));
 

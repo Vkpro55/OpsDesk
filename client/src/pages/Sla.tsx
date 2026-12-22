@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { LiveBadge } from '../components/LiveBadge'
 import { PageHeader } from '../components/PageHeader'
 import { Panel, Stat } from '../components/Panel'
@@ -13,11 +12,15 @@ import {
   RANGES,
   timeLeft,
   type LiveSlaTicket,
-  type Range,
+  type SlaSummary,
 } from '../features/sla/sla'
-import { useSlaSummary } from '../features/sla/useSlaSummary'
 import { priorityLabel } from '../features/tickets/tickets'
+import { usePolledGet } from '../hooks/usePolledGet'
+import { useSocketEvent } from '../hooks/useSocket'
 import { cn } from '../lib/cn'
+
+// "Time left" moves with the clock.
+const TICK_MS = 60_000
 
 const DEFINITION =
   'Compliance = resolved tickets finished by their due time ÷ all resolved tickets in the range. Business hours only.'
@@ -52,8 +55,11 @@ const th = 'py-2 text-xs font-medium text-fg-subtle'
 const td = 'border-t border-border py-2.5'
 
 export function Sla() {
-  const [range, setRange] = useState<Range>('30d')
-  const state = useSlaSummary(range)
+  const [params, setParams] = useSearchParams()
+  const range = RANGES.find((r) => r.id === params.get('range'))?.id ?? '30d'
+  const { state, refresh } = usePolledGet<SlaSummary>(`/sla/summary?range=${range}`, TICK_MS)
+  // ponytail: one GET per ticket change; debounce if a busy org makes it chatty.
+  useSocketEvent('queue:updated', refresh)
   const days = RANGES.find((r) => r.id === range)!.days
 
   return (
@@ -63,7 +69,7 @@ export function Sla() {
         actions={
           <>
             <LiveBadge />
-            <Select aria-label="Range" value={range} onChange={(e) => setRange(e.target.value as Range)}>
+            <Select aria-label="Range" value={range} onChange={(e) => setParams({ range: e.target.value })}>
               {RANGES.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.label}

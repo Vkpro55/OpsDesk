@@ -12,9 +12,7 @@ import redis, { scanKeys } from '../utils/redis.js';
 import { forEachOrg } from './scheduled.js';
 import { dayRange, lastDays, lastWeeksDays, weekdayOf, weekOf } from './sla.js';
 
-// Analytics (9.2): precompute plus cache. The job stores each org's numbers per
-// local day; the page adds up stored days; the sum is cached in Redis and the
-// cache is cleared the moment the job writes new numbers (not on a guessed timer).
+// The job clears the cache when it writes.
 export const ANALYTICS_RANGES = { '7d': 7, '30d': 30, '90d': 90 } as const;
 export type AnalyticsRange = keyof typeof ANALYTICS_RANGES;
 const TREND_WEEKS = 8;
@@ -28,8 +26,7 @@ const timezoneOf = async (orgId: string) =>
 const toCounts = <K extends string>(rows: Record<K | 'count', string | number>[], key: K) =>
   Object.fromEntries(rows.map((r) => [r[key], r.count]));
 
-// One local day's numbers from the 9.1 pipelines, upserted (keyed by org and date,
-// so a second run just rewrites the same row).
+// Upsert: a rerun rewrites the same row.
 async function computeDay(day: string, timezone: string, now: Date) {
   const range = dayRange(day, timezone);
   const [[v], hours, [sla]] = await Promise.all([
@@ -62,9 +59,7 @@ export async function clearAnalyticsCache(orgId: string) {
   if (keys.length) await redis.del(...keys);
 }
 
-// Every 15 minutes, per org: yesterday and today (today keeps changing; yesterday
-// catches tickets resolved just before midnight), plus any of the last 90 days
-// without a row (first run after a deploy or a seed). Then the org's cache goes.
+// Yesterday catches late resolves; missing days fill after a seed.
 export async function precomputeAnalytics(now = new Date()) {
   let days = 0;
   await forEachOrg(async (orgId) => {
@@ -83,7 +78,6 @@ type Row = { date: string; created: number; byCategory: Map<string, number> | Re
 const entries = (m: Row['byCategory']) => (m instanceof Map ? [...m] : Object.entries(m));
 const round = (n: number | null | undefined) => (n == null ? null : Math.round(n));
 
-// The screen's numbers for a range of whole local days, ending today.
 async function computeSummary(orgId: string, range: AnalyticsRange, now: Date) {
   const timezone = await timezoneOf(orgId);
   const days = lastDays(ANALYTICS_RANGES[range], now, timezone);
@@ -109,7 +103,7 @@ async function computeSummary(orgId: string, range: AnalyticsRange, now: Date) {
     weeks.set(weekOf(d), { resolved: w.resolved + (r?.resolved ?? 0), met: w.met + (r?.slaMet ?? 0) });
   }
 
-  // Medians can't be added up from days: computed live over the range (indexed, < 1 s on 100k).
+  // Medians can't be summed from days.
   const live = { from: dayRange(days[0]!, timezone).from, to: now };
   const [agents, [overall]] = await Promise.all([
     Ticket.aggregate<{ assigneeId: string; resolved: number; medianResolutionMin: number | null }>(agentPerformance(live)).exec(),
@@ -146,7 +140,6 @@ async function computeSummary(orgId: string, range: AnalyticsRange, now: Date) {
   };
 }
 
-// Cache key analytics:<orgId>:summary:<range>. A miss computes and stores for an hour.
 // ponytail: a miss that finishes after the job cleared the cache stores slightly old
 // numbers until the next job run (15 min); add a version counter if that matters.
 export async function getAnalytics(range: AnalyticsRange, now = new Date()) {
