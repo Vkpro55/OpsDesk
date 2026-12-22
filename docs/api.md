@@ -1,9 +1,14 @@
 # API v1
 
-Base path `/api/v1`. JSON in and out. Errors: `{ error: { code, message, details?, requestId } }`.
-Auth: `Authorization: Bearer <accessToken>`. "Session" responses return `{ user, org, accessToken }` and set the `rt` refresh cookie.
+Base path `/api/v1`. JSON in and out (two routes also take `multipart/form-data`, see [Attachments](#attachments)). Times are ISO 8601 UTC. Ids are 24-character hex strings. Every request is validated: unknown or bad fields get `400 VALIDATION_ERROR`.
 
-**Rate limits** (per minute, counted in Redis across servers). Each request counts against both the user's and the org's limit; `auth` counts per IP.
+- **Auth:** `Authorization: Bearer <accessToken>` (a JWT, valid 15 minutes). Session responses (signup, login, Google, invite accept) return `{ user, org, accessToken }` and set the `rt` refresh cookie (httpOnly, path `/api/v1/auth`). `POST /auth/refresh` swaps it for a new access token and a new cookie.
+- **Roles:** owner > manager > agent > customer. "Min role" below means that role and every role above it. The org always comes from the token, never from the request.
+- **Request id:** every response has `x-request-id` (send your own to use it); errors carry it as `error.requestId`, and the server logs it on every line.
+- **Errors:** `{ error: { code, message, details, requestId } }` with the HTTP status. `details` is `{}` unless the code says otherwise. All codes are in [Errors](#errors).
+
+## Rate limits
+Per minute, counted in Redis, so the limit holds across API servers. Each request counts against both the user's and the org's limit; `auth` counts per IP.
 
 | Tier | Routes | Per user | Per org |
 |---|---|---|---|
@@ -12,7 +17,150 @@ Auth: `Authorization: Bearer <accessToken>`. "Session" responses return `{ user,
 | expensive | `GET /tickets?q=` (search), `GET /analytics`, `POST /reports/tickets`; counted on top of read or write | 20 | 100 |
 | auth | `POST /auth/signup`, `/auth/login`, `/auth/google`, `/auth/refresh`, `/invites/:token/accept` | 10 per IP | – |
 
-Every limited response carries `RateLimit-Remaining` (the lower of the user's and the org's). Over the limit: `429 RATE_LIMITED` with `Retry-After` (seconds).
+Every limited response carries `RateLimit-Remaining` (the lower of the user's and the org's). Over the limit: `429 RATE_LIMITED` with `Retry-After` (seconds). Socket events have their own limits (see socket-events.md).
+
+## Endpoint index
+"public" = no token. Details, bodies and errors are in the section for each group below.
+
+| Method | Path | Min role | Tier |
+|---|---|---|---|
+| GET | `/health/live` | public | – |
+| GET | `/health/ready` | public | – |
+| POST | `/auth/signup` | public | auth |
+| POST | `/auth/login` | public | auth |
+| POST | `/auth/google` | public | auth |
+| POST | `/auth/refresh` | `rt` cookie | auth |
+| POST | `/auth/logout` | `rt` cookie | – |
+| GET | `/me` | customer | read |
+| GET | `/invites/:token` | public | – |
+| POST | `/invites/:token/accept` | public | auth |
+| GET | `/members` | manager | read |
+| PATCH | `/members/:id` | manager | write |
+| DELETE | `/members/:id` | manager | write |
+| POST | `/members/invites` | manager | write |
+| POST | `/members/invites/:id/resend` | manager | write |
+| GET | `/members/staff` | agent | read |
+| GET | `/org/settings` | manager | read |
+| PATCH | `/org/settings` | manager (some fields owner) | write |
+| POST | `/tickets` | customer | write |
+| GET | `/tickets` | customer | read (+ expensive with `q`) |
+| GET | `/tickets/counts` | customer | read |
+| GET | `/tickets/:id` | customer | read |
+| PATCH | `/tickets/:id` | agent | write |
+| GET | `/tickets/:id/messages` | customer | read |
+| POST | `/tickets/:id/messages` | customer | write |
+| GET | `/tickets/:id/attachments/:attachmentId` | customer | read |
+| POST | `/tickets/:id/status` | customer (reopen only) | write |
+| POST | `/tickets/:id/assign` | agent | write |
+| POST | `/tickets/:id/merge` | agent | write |
+| POST | `/tickets/:id/links` | agent | write |
+| GET | `/views` | agent | read |
+| POST | `/views` | agent | write |
+| DELETE | `/views/:id` | agent | write |
+| GET | `/notifications` | customer | read |
+| POST | `/notifications/read-all` | customer | write |
+| POST | `/notifications/:id/read` | customer | write |
+| POST | `/reports/tickets` | agent | write + expensive |
+| GET | `/reports/:id/download` | agent | read |
+| GET | `/sla/summary` | manager | read |
+| GET | `/analytics` | manager | read + expensive |
+| GET | `/admin/jobs` | manager | read |
+| POST | `/admin/jobs/:queue/:id/retry` | manager | write |
+| DELETE | `/admin/jobs/:queue/:id` | manager | write |
+| POST | `/dev/jobs/sleep` | customer, dev only | – |
+| POST | `/dev/flaky-webhook` | public, dev only | – |
+
+## Examples
+Sign up (a new org and its owner):
+```http
+POST /api/v1/auth/signup
+Content-Type: application/json
+
+{ "orgName": "Acme", "name": "Olga Owner", "email": "olga@acme.com", "password": "correct-horse" }
+```
+```json
+201 Created
+Set-Cookie: rt=…; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax
+
+{
+  "user": { "id": "6b29f7cc2e2ac5003c42ceaa", "email": "olga@acme.com", "name": "Olga Owner" },
+  "org": { "id": "6b29f7cb2e2ac5003c42cea4", "name": "Acme", "slug": "acme" },
+  "accessToken": "eyJhbGciOiJIUzI1NiIs…"
+}
+```
+
+Create a ticket (as a customer):
+```http
+POST /api/v1/tickets
+Authorization: Bearer eyJhbGciOiJIUzI1NiIs…
+
+{ "subject": "Invoice shows the wrong VAT", "description": "Invoice #2291 charges 20%, we're zero-rated.", "category": "billing", "priority": "high" }
+```
+```json
+201 Created
+
+{
+  "id": "6b2a01d9cf542a1a8c4e7b10", "number": 1001, "subject": "Invoice shows the wrong VAT",
+  "description": "Invoice #2291 charges 20%, we're zero-rated.", "status": "open", "priority": "high",
+  "category": "billing", "tags": [], "requesterId": "6b29f7d8cf542a1a8c4e7ac2", "requesterName": "Cara Customer",
+  "assigneeId": null, "assigneeName": null, "mergedInto": null, "links": [], "allowedMoves": [], "attachments": [],
+  "seq": 1, "lastActivityAt": "2026-12-22T05:10:00.000Z", "createdAt": "2026-12-22T05:10:00.000Z",
+  "updatedAt": "2026-12-22T05:10:00.000Z"
+}
+```
+Staff get the same ticket plus `sla`, and `allowedMoves` from the state machine.
+
+List, then the next page:
+```http
+GET /api/v1/tickets?status=open,in_progress&assignee=me&limit=2
+GET /api/v1/tickets?status=open,in_progress&assignee=me&limit=2&cursor=1797916200000_6b2a01d9cf542a1a8c4e7b10
+```
+```json
+200 OK
+RateLimit-Remaining: 297
+
+{ "items": [ { "id": "6b2a01d9cf542a1a8c4e7b10", "number": 1001, "…": "…" }, { "…": "…" } ],
+  "nextCursor": "1797916200000_6b2a01d9cf542a1a8c4e7b10" }
+```
+
+Reply with an internal note that mentions a colleague:
+```http
+POST /api/v1/tickets/6b2a01d9cf542a1a8c4e7b10/messages
+
+{ "body": "@Neha Singh can you check the VAT setup?", "visibility": "internal", "mentions": ["6b29f7cc2e2ac5003c42ceab"] }
+```
+```json
+201 Created
+
+{ "message": { "kind": "message", "id": "6b2a02a1cf542a1a8c4e7b21", "authorId": "6b29f7cc2e2ac5003c42ceaa",
+               "authorName": "Olga Owner", "body": "@Neha Singh can you check the VAT setup?", "visibility": "internal",
+               "mentions": ["6b29f7cc2e2ac5003c42ceab"], "attachments": [], "createdAt": "2026-12-22T05:12:00.000Z" },
+  "ticket": { "id": "6b2a01d9cf542a1a8c4e7b10", "seq": 2, "…": "…" } }
+```
+
+A move the state machine refuses:
+```http
+POST /api/v1/tickets/6b2a01d9cf542a1a8c4e7b10/status
+
+{ "to": "closed" }
+```
+```json
+409 Conflict
+
+{ "error": { "code": "INVALID_STATUS_TRANSITION", "message": "A ticket can't move from in_progress to closed.",
+             "details": { "from": "in_progress", "to": "closed", "allowed": ["waiting_on_customer", "resolved", "open"] },
+             "requestId": "f8877d82-d796-458a-97db-daba646c154a" } }
+```
+
+Over a rate limit:
+```json
+429 Too Many Requests
+Retry-After: 37
+RateLimit-Remaining: 0
+
+{ "error": { "code": "RATE_LIMITED", "message": "Too many requests. Try again shortly.", "details": {},
+             "requestId": "0f1c…" } }
+```
 
 ## Health
 | Method | Path | Auth | Notes |
@@ -40,7 +188,6 @@ A role can only grant or manage roles **below** its own (owner > manager > agent
 | DELETE | `/members/:id` | – | 204. Soft delete (`status: 'removed'`), signs them out at once, and their open tickets go back to Unassigned (one `assignment.changed` event each), all in one transaction. Same errors as PATCH |
 | POST | `/members/invites` | `{ email, role }` (not `owner`) | 201 invite. `403 FORBIDDEN`, `409 INVITE_EXISTS`, `409 ALREADY_MEMBER` (active or suspended member of this org; removed members can be re-invited) |
 | POST | `/members/invites/:id/resend` | – | 200 invite. New link, new 7-day expiry, old link stops working. `404 INVITE_NOT_FOUND` |
-
 | GET | `/members/staff` | – | **Agent and above.** `{ staff: [{ userId, name }] }`: active owners, managers and agents, by name. For @mentions and the assignee picker |
 
 `:id` is the membership (or invite) id. Sending or resending an invite queues an `invite` email job (`email-notifications`); the worker makes the link, so the token is never stored or queued. Each send makes a new link and the old one stops working. Until an email provider is set up, the worker logs the email instead of sending it.
@@ -168,3 +315,67 @@ Any 2xx answer is success. Anything else, a network error, or no answer within 1
 |---|---|---|---|
 | GET | `/invites/:token` | – | `{ email, role, expiresAt, hasAccount, org: { name }, invitedBy: { name } }`. `404 INVITE_NOT_FOUND` (unknown, expired or used) |
 | POST | `/invites/:token/accept` | `{ name, password }` (new account), `{ password }` (existing account) or `{ idToken }` | 201 session. `401 INVALID_CREDENTIALS`, `403 INVITE_EMAIL_MISMATCH`, `404 INVITE_NOT_FOUND`, `409 ALREADY_MEMBER` |
+
+## Errors
+Every error has this body: `{ error: { code, message, details, requestId } }`. Match on `code` and the status, not on `message` (written for people, may change). "Socket" codes come back in a socket event's ack, not over HTTP.
+
+| Code | Status | When |
+|---|---|---|
+| `VALIDATION_ERROR` | 400 | The body, params or query don't match the schema (`details` = the list of issues), or unknown fields were sent. Also an invite accept missing what that invite needs |
+| `BAD_UPLOAD` | 400 | The multipart upload is malformed (`message` says how) |
+| `UNSUPPORTED_FILE_TYPE` | 400 | A file isn't `.png`, `.jpg`/`.jpeg`, `.pdf` or `.txt` (`details.file`) |
+| `TOO_MANY_FILES` | 400 | More than 5 files in one request |
+| `INVALID_CATEGORY` | 400 | The category isn't one of the org's categories |
+| `INVALID_REQUESTER` | 400 | `requesterId` isn't an active customer of the org |
+| `INVALID_ASSIGNEE` | 400 | `assigneeId` isn't active staff of the org |
+| `INVALID_MENTION` | 400 | A mentioned user isn't active staff of the org |
+| `INVALID_MERGE` | 400 | A ticket can't be merged into itself |
+| `INVALID_LINK` | 400 | A ticket can't be linked to itself |
+| `UNAUTHENTICATED` | 401 | Missing, bad or expired access token, or the membership is no longer active |
+| `INVALID_CREDENTIALS` | 401 | Wrong email or password (login, invite accept) |
+| `INVALID_REFRESH_TOKEN` | 401 | Missing, expired, revoked or reused refresh cookie (a reused one also ends that session) |
+| `INVALID_GOOGLE_TOKEN` | 401 | Google rejected the ID token |
+| `GOOGLE_EMAIL_UNVERIFIED` | 401 | The Google account's email isn't verified |
+| `FORBIDDEN` | 403 | The caller's role may not do this (also: a customer sending an internal note, a non-owner changing owner-only settings) |
+| `NO_ORG_ACCESS` | 403 | The user has no active membership in the org they're signing in to |
+| `OWNER_PROTECTED` | 403 | The owner's role can't be changed and the owner can't be removed |
+| `INVITE_EMAIL_MISMATCH` | 403 | The Google account's email isn't the invited email |
+| `NOT_IN_TICKET` | 403 | Socket: `typing:start` for a ticket the socket hasn't joined |
+| `ROUTE_NOT_FOUND` | 404 | No such method and path |
+| `NO_ACCOUNT` | 404 | Google sign-in without `orgName` for an email that has no account |
+| `TICKET_NOT_FOUND` | 404 | No such ticket, or the caller can't see it (another org's tickets look the same as missing ones) |
+| `ATTACHMENT_NOT_FOUND` | 404 | No such file on the ticket, or a customer asking for a file on an internal note |
+| `MEMBER_NOT_FOUND` | 404 | No such membership in the org |
+| `INVITE_NOT_FOUND` | 404 | Unknown, expired or already used invite |
+| `VIEW_NOT_FOUND` | 404 | No such saved view, or someone else's |
+| `NOTIFICATION_NOT_FOUND` | 404 | No such notification, or someone else's |
+| `REPORT_NOT_FOUND` | 404 | No such export, someone else's, or older than 7 days |
+| `JOB_NOT_FOUND` | 404 | No such job, or another org's |
+| `DEAD_LETTER_NOT_FOUND` | 404 | No such dead letter, or another org's |
+| `EMAIL_TAKEN` | 409 | Signup with an email that already has an account |
+| `ALREADY_MEMBER` | 409 | The invited email is already an active or suspended member |
+| `INVITE_EXISTS` | 409 | A pending invite for this email already exists (resend it instead) |
+| `TICKET_CLOSED` | 409 | Replying to, assigning or merging into a closed ticket |
+| `INVALID_STATUS_TRANSITION` | 409 | The state machine doesn't allow this move (`details: { from, to, allowed }`) |
+| `MERGE_REQUESTER_MISMATCH` | 409 | The two tickets have different requesters |
+| `ATTACHMENT_NOT_READY` | 409 | The file is still being checked, or was rejected |
+| `REPORT_NOT_READY` | 409 | The export hasn't finished yet |
+| `VIEW_NAME_TAKEN` | 409 | The user already has a view with this name |
+| `TOO_MANY_VIEWS` | 409 | The user already has 20 views |
+| `JOB_NOT_RETRYING` | 409 | The job isn't waiting for a retry (it already ran) |
+| `DEAD_LETTER_RESOLVED` | 409 | The dead letter was already requeued or discarded |
+| `FILE_TOO_LARGE` | 413 | A file is over 10 MB |
+| `RATE_LIMITED` | 429 | Over a rate limit (`Retry-After` header). Socket: an event over its per-socket limit, dropped |
+| `TENANT_CONTEXT_MISSING` | 500 | Bug guard: a tenant query ran without an org in the request context |
+| `TENANT_MISMATCH` | 500 | Bug guard: a write tried to save a document under another org |
+| `INTERNAL_ERROR` | 500 | Anything unexpected. Outside production `details.stack` has the stack trace; report the `requestId` |
+
+## Versioning
+How the API changes without breaking clients (ADR-012):
+
+- The version is in the URL: everything here is `/api/v1`.
+- **Not breaking, goes into v1:** a new endpoint, a new optional request field, a new response field, a new error code on a new failure. Clients must ignore fields they don't know.
+- **Breaking, only in v2:** removing or renaming a field, changing its type or meaning, making an optional field required, changing a status code or an error code for an existing case, changing defaults (page size, sort).
+- v2 is mounted next to v1 (`/api/v2`), only for the routers that change; the rest of v2 points at the v1 routers. Route files are thin: they validate and shape the request and response for their version. Business logic stays in `services/`, shared by both versions, so v1 and v2 always run the same rules.
+- When v2 ships, every v1 response gets `Deprecation: true` and `Sunset: <date>` (at least 3 months later), plus a `Link` to the v2 docs, and the server logs each v1 call with its route and client so we know who still has to move. v1 is removed after the sunset date.
+- Socket events follow the same rule: add fields freely; a breaking change gets a new event name.

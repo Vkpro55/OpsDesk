@@ -58,8 +58,9 @@ Key project decisions only. Max 60 words each. See decision-log skill.
 - Decision: two limiters per request — `user:<id>` and `org:<id>` — with tiers: `read` (cheap), `write`, `expensive` (search, analytics, exports), `auth` (by IP). Returns `429 RATE_LIMITED` + `Retry-After`.
 
 ## ADR-012: API versioning strategy
-- Date: 2026-10-15 · Status: Proposed
-- Decision: URL versioning. `routes/v1/` and future `routes/v2/` mounted side by side; controllers are thin and version-specific, **services are shared**. Breaking change → new version only; v1 gets `Deprecation` + `Sunset` headers once v2 ships.
+- Date: 2026-10-15 · Status: Accepted (amended 2026-12-22, ticket 10.2)
+- Decision: URL versioning. Route files are thin and version-specific, **services are shared**. Breaking change → new version only; v1 gets `Deprecation` + `Sunset` headers once v2 ships, and v1 calls are logged until the sunset date.
+- Amendment: v1 routes live in `routes/*.ts` (there is no `routes/v1/` folder; moving them would be churn for nothing). v2, when it comes, goes in `routes/v2/` and mounts only the routers that change. What counts as breaking is listed in api.md "Versioning"; `tests/apiDocs.test.ts` fails when a route or error code is missing from api.md.
 
 ## ADR-013: Testing
 - Date: 2026-10-15 · Status: Proposed
