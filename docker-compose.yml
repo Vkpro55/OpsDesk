@@ -26,7 +26,8 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-    entrypoint: [ "mongosh", "--host", "mongo:27017", "-u", "admin", "-p", "password123", "--authenticationDatabase", "admin", "--eval", "rs.initiate({ _id: 'rs0', members: [ { _id: 0, host: 'localhost:27017' } ] })" ]
+    # Initiate only once: this runs again on every recreate, and on every `up` in newer Compose (T-007).
+    entrypoint: [ "mongosh", "--host", "mongo:27017", "-u", "admin", "-p", "password123", "--authenticationDatabase", "admin", "--eval", "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [ { _id: 0, host: 'localhost:27017' } ] }) }" ]
 
   redis:
     image: redis:7.4-alpine
