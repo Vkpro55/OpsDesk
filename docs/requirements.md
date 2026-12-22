@@ -74,10 +74,10 @@ This project adds what the previous two left out: **WebSockets, background job p
 - **Agent dashboard** updates live as the queue changes.
 
 #### Hard requirements
-- [ ] **Socket authentication:** an unauthenticated socket connects to nothing.
-- [ ] **Room isolation:** a socket only receives events for tickets it is authorized to see. **A customer must never receive an internal note event.**
-- [ ] **Reconnection handling:** a dropped connection must resync the state it missed, not silently fall out of sync.
-- [ ] **Multi-instance design note:** document how this behaves with multiple server instances, even if you deploy only one.
+- [x] **Socket authentication:** an unauthenticated socket connects to nothing.
+- [x] **Room isolation:** a socket only receives events for tickets it is authorized to see. **A customer must never receive an internal note event.**
+- [x] **Reconnection handling:** a dropped connection must resync the state it missed, not silently fall out of sync.
+- [x] **Multi-instance design note:** document how this behaves with multiple server instances, even if you deploy only one.
 
 ### 3.5 SLA Tracking
 - Per-org SLA policies by priority (e.g. P1 first response within 1 hour).
@@ -113,10 +113,10 @@ This project adds what the previous two left out: **WebSockets, background job p
 ### 3.9 Production Deployment (graded)
 - [ ] **CI/CD pipeline:** tests run, then deploy on push to `main`.
 - [ ] Separate **dev** and **production** environments.
-- [ ] `/health` endpoint reporting database, Redis and queue status.
-- [ ] **Structured JSON logging**, with request IDs carried through the whole stack.
+- [x] `/health` endpoint reporting database, Redis and queue status.
+- [x] **Structured JSON logging**, with request IDs carried through the whole stack.
 - [ ] **Error tracking** (Sentry or equivalent).
-- [ ] **Graceful shutdown:** in-flight requests complete, sockets close cleanly, no jobs are lost.
+- [x] **Graceful shutdown:** in-flight requests complete, sockets close cleanly, no jobs are lost.
 - [ ] **Database backup strategy**, documented and demonstrated.
 
 ---
@@ -193,9 +193,9 @@ opsdesk/
 - [ ] Email-to-ticket (an inbound email creates a ticket)
 - [ ] Customer satisfaction survey after resolution
 - [ ] Knowledge base with article suggestions on ticket creation
-- [ ] Webhooks for external integrations
+- [x] Webhooks for external integrations
 - [ ] Canned responses / macros
-- [ ] Export tickets to CSV via a background job
+- [x] Export tickets to CSV via a background job
 - [ ] Audit log of every state change
 
 ---
@@ -219,11 +219,11 @@ opsdesk/
 ## 8. Submission Checklist
 
 - [ ] GitHub repository with CI/CD configured and **passing**
-- [ ] README + API docs + socket event docs
-- [ ] `tenancy-strategy.md` explaining exactly how cross-org leakage is prevented
+- [x] README + API docs + socket event docs
+- [x] `tenancy-strategy.md` explaining exactly how cross-org leakage is prevented
 - [ ] Live deployment of **both** frontend and backend
 - [x] Seed script: 3 organizations, all four roles, 1,000+ tickets
-- [ ] `explain()` output for the three heaviest queries
+- [x] `explain()` output for the three heaviest queries
 - [ ] Demo video showing:
   - [ ] Real-time updates across two browser windows
   - [ ] An SLA breach firing
